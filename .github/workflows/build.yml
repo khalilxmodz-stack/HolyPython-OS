@@ -1,0 +1,38 @@
+name: Build HolyPython OS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Assemble boot image and ISO
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm xorriso make python3
+
+      - name: Build images
+        run: |
+          make clean
+          make all
+          make check
+
+      - name: Upload bootable images
+        uses: actions/upload-artifact@v4
+        with:
+          name: HolyPython-OS-v0.1-${{ github.sha }}
+          path: |
+            build/HolyPythonOS.iso
+            build/HolyPythonOS.img
+          if-no-files-found: error
+          retention-days: 30
