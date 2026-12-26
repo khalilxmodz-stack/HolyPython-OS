@@ -106,7 +106,9 @@ print_at:
     lodsb
     test al, al
     jz .print_done
+    push si
     int 0x10
+    pop si
     jmp .print_loop
 .print_done:
     pop si
