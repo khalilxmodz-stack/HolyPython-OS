@@ -42,7 +42,10 @@ draw_screen:
     xor bx, bx
     mov cx, 320
     mov dx, 24
-    mov si, [accent_color]
+    xor si, si
+    mov al, [accent_color]
+    mov ah, 0
+    mov si, ax
     call fill_rect
 
     mov ax, 8
