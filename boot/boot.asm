@@ -41,7 +41,11 @@ start:
     mov cl, [current_sector]
     mov dh, [current_head]
     mov dl, [boot_drive]
+    push bx
+    push es
     int 0x13
+    pop es
+    pop bx
     jc disk_error
 
     add bx, 512
@@ -78,9 +82,11 @@ print_string:
     lodsb
     test al, al
     jz .print_done
+    push si
     mov ah, 0x0E
     mov bx, 0x0007
     int 0x10
+    pop si
     jmp print_string
 .print_done:
     ret
