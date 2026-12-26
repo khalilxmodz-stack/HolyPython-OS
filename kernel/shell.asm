@@ -44,10 +44,12 @@ shell_read_command:
     mov [input_buffer + bx], al
     inc bx
 
+    push bx
     mov ah, 0x0E
     mov bh, 0
     mov bl, 15
     int 0x10
+    pop bx
     jmp .read_key
 
 .backspace:
@@ -56,6 +58,7 @@ shell_read_command:
     dec bx
     mov byte [input_buffer + bx], 0
 
+    push bx
     mov ah, 0x0E
     mov bh, 0
     mov bl, 15
@@ -65,6 +68,7 @@ shell_read_command:
     int 0x10
     mov al, 8
     int 0x10
+    pop bx
     jmp .read_key
 
 .finish:
