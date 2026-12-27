@@ -4,55 +4,55 @@
 
 - [x] BIOS boot sector and kernel loader
 - [x] 16-bit x86 Real Mode kernel
-- [x] VGA Mode 13h setup
-- [x] 16-color system palette
-- [x] Rectangle drawing helper
+- [x] VGA Mode 13h setup and 16-color palette
+- [x] Rectangle drawing helper and BIOS text
 - [x] BIOS keyboard command shell
 - [x] Floppy image and bootable ISO build
-- [x] GitHub Actions image build
 
 ## v0.2 — Safer kernel foundation
 
 - [x] BIOS disk-read retry and drive reset
 - [x] Kernel/stack size boundary
-- [x] Clipped rectangle drawing
-- [x] Bounds-checked pixel primitive
+- [x] Clipped rectangle drawing and bounded pixel write
 - [x] Conventional-memory query through BIOS INT 12h
 - [x] ISO 9660 and El Torito image validation
-- [ ] QEMU visual smoke test on every release
-- [ ] Centralized BIOS service wrappers
 
-## v0.3 — Hardware and graphics
+## v0.3 — Hardware interrupts
 
-- [ ] PIT timer tick abstraction
-- [ ] Keyboard input module and key event structure
-- [ ] Basic memory map documentation
-- [ ] Horizontal/vertical line primitives
-- [ ] Bitmap font renderer
-- [ ] Blitting and sprite support
-- [ ] Frame pacing and double-buffer experiments
+- [x] PIT channel 0 programmed for approximately 100 Hz
+- [x] IRQ0 timer interrupt handler
+- [x] Atomic 32-bit timer tick read
+- [x] Preserve BIOS timekeeping by fractional IRQ0 chaining
+- [x] IRQ1 PS/2 keyboard interrupt handler
+- [x] Bounded keyboard scan-code ring buffer
+- [x] Set-1 ASCII translation, Shift, Caps Lock, Enter and Backspace
+- [x] Shell input moved from BIOS INT 16h to the custom keyboard driver
+- [ ] QEMU/physical-machine interactive smoke test
+- [ ] Keyboard LED and complete extended-key support
+- [ ] Centralized IRQ/PIC service abstraction
 
-## v0.4 — HolyPython language
+## v0.4 — HolyC language
 
-- [x] Initial language design draft
-- [ ] Finalize language specification and grammar
-- [ ] Lexer/tokenizer
+- [ ] Finalize assembly-oriented grammar and instruction model
+- [ ] Define memory operands, labels, sections and data directives
+- [ ] Define register and flag semantics
+- [ ] Host-side lexer/tokenizer
 - [ ] Parser and diagnostics
-- [ ] First interpreter/compiler prototype
-- [ ] Standard runtime conventions
+- [ ] Assembly-text backend prototype
 
 ## v0.5 — Native execution
 
-- [ ] 16-bit x86 machine-code emitter
-- [ ] Object/program format
-- [ ] Explicit memory and calling conventions
-- [ ] Program loader and controlled execution boundaries
+- [ ] Define near/far calling conventions
+- [ ] Native 16-bit x86 code emitter
+- [ ] Program/object format
+- [ ] Loader and explicit memory layout
+- [ ] Example HolyC programs for VGA, keyboard and PIT
 
 ## v1.0 — Integrated environment
 
-- [ ] Text/graphics IDE
+- [ ] HolyC editor and assembler-like syntax highlighting
 - [ ] File browser and storage layer
-- [ ] Documentation and examples
-- [ ] Hardware compatibility test matrix
+- [ ] Graphics and input APIs
+- [ ] Documentation and hardware compatibility matrix
 
 Milestones are targets, not claims that unfinished features are already implemented.

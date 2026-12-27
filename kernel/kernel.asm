@@ -5,6 +5,8 @@ ORG 0x0000
 jmp kernel_start
 
 %include "graphics/vga.asm"
+%include "kernel/timer.asm"
+%include "kernel/keyboard.asm"
 %include "kernel/shell.asm"
 
 kernel_start:
@@ -15,9 +17,13 @@ kernel_start:
     mov ss, ax
     mov sp, 0xFFFE
     cld
-    sti
 
     mov byte [accent_color], 1
+
+    ; Install both IRQ handlers and program the PIT before enabling IF.
+    call timer_init
+    call keyboard_init
+    sti
 
     call draw_screen
 .main_loop:
@@ -118,6 +124,12 @@ draw_screen:
     mov si, palette_text
     call print_at
 
+    mov dh, 11
+    mov dl, 3
+    mov bl, 10
+    mov si, irq_text
+    call print_at
+
     mov dh, 13
     mov dl, 3
     mov bl, 14
@@ -132,12 +144,13 @@ draw_screen:
     ret
 
 title_text db "HOLYPYTHON OS", 0
-version_text db "v0.2-dev", 0
+version_text db "v0.3-dev", 0
 welcome_text db "WELCOME TO HOLYPYTHON OS", 0
 boot_status_text db "BOOT STATUS : OK", 0
 cpu_mode_text db "CPU MODE    : 16-BIT X86 REAL MODE", 0
 video_mode_text db "DISPLAY     : VGA MODE 13H (320x200)", 0
 palette_text db "PALETTE     : 16 SYSTEM COLORS", 0
+irq_text db "IRQ: PIT 100HZ + PS/2 KEYBOARD", 0
 help_hint_text db "TYPE HELP AND PRESS ENTER", 0
-footer_text db "REAL MODE / EXPERIMENTAL BUILD", 0
+footer_text db "REAL MODE / IRQ0 + IRQ1", 0
 accent_color db 1

@@ -16,7 +16,7 @@ all: iso
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(KERNEL_BIN): kernel/kernel.asm kernel/shell.asm graphics/vga.asm | $(BUILD_DIR)
+$(KERNEL_BIN): kernel/kernel.asm kernel/timer.asm kernel/keyboard.asm kernel/shell.asm graphics/vga.asm | $(BUILD_DIR)
 	$(NASM) -f bin -I . -o $@ kernel/kernel.asm
 
 $(BOOT_BIN): boot/boot.asm $(KERNEL_BIN) | $(BUILD_DIR)

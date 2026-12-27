@@ -1,4 +1,4 @@
-; BIOS keyboard-driven command shell.
+; Command shell driven by the custom IRQ1 keyboard queue.
 
 draw_prompt:
     mov ax, 14
@@ -20,8 +20,7 @@ shell_read_command:
     xor bx, bx
 
 .read_key:
-    xor ah, ah
-    int 0x16
+    call keyboard_get_char
 
     cmp al, 13
     je .finish
@@ -32,10 +31,10 @@ shell_read_command:
     cmp al, 127
     jae .read_key
 
-    ; Store commands in uppercase for simple case-insensitive input.
-    cmp al, 'a'
+    ; Commands are stored in uppercase for case-insensitive matching.
+    cmp al, "a"
     jb .uppercase_done
-    cmp al, 'z'
+    cmp al, "z"
     ja .uppercase_done
     sub al, 0x20
 .uppercase_done:
@@ -64,7 +63,7 @@ shell_read_command:
     mov bl, 15
     mov al, 8
     int 0x10
-    mov al, ' '
+    mov al, " "
     int 0x10
     mov al, 8
     int 0x10
@@ -90,6 +89,11 @@ shell_execute:
     mov di, cmd_mem
     call string_equals
     jz .memory
+
+    mov si, input_buffer
+    mov di, cmd_ticks
+    call string_equals
+    jz .ticks
 
     mov si, input_buffer
     mov di, cmd_clear
@@ -167,6 +171,24 @@ shell_execute:
     call print_at
     ret
 
+.ticks:
+    call timer_read_ticks
+    call format_u32
+    mov [ticks_value_start], si
+
+    mov dh, 21
+    mov dl, 2
+    mov bl, 15
+    mov si, ticks_line
+    call print_at
+
+    mov dh, 22
+    mov dl, 2
+    mov bl, 15
+    mov si, [ticks_value_start]
+    call print_at
+    ret
+
 .clear:
     call draw_screen
     mov si, cleared_message
@@ -227,11 +249,48 @@ format_u16:
 .convert:
     xor dx, dx
     div bx
-    add dl, '0'
+    add dl, "0"
     dec di
     mov [di], dl
     test ax, ax
     jnz .convert
+    mov si, di
+    pop di
+    pop dx
+    pop bx
+    ret
+
+; Convert unsigned DX:AX to decimal without requiring a 32-bit operand size.
+; Repeated long division keeps all arithmetic in 16-bit registers.
+format_u32:
+    push bx
+    push dx
+    push di
+
+    mov [number_low], ax
+    mov [number_high], dx
+    mov di, ticks_value_buffer + 10
+    mov byte [di], 0
+    mov bx, 10
+
+.divide_loop:
+    mov ax, [number_high]
+    xor dx, dx
+    div bx
+    mov [number_high], ax
+
+    mov ax, [number_low]
+    div bx
+    mov [number_low], ax
+
+    add dl, "0"
+    dec di
+    mov [di], dl
+
+    mov ax, [number_high]
+    or ax, [number_low]
+    jnz .divide_loop
+
     mov si, di
     pop di
     pop dx
@@ -262,17 +321,19 @@ prompt_text db "HPOS> ", 0
 cmd_help db "HELP", 0
 cmd_about db "ABOUT", 0
 cmd_mem db "MEM", 0
+cmd_ticks db "TICKS", 0
 cmd_clear db "CLS", 0
 cmd_color db "COLOR", 0
 cmd_reboot db "REBOOT", 0
 cmd_halt db "HALT", 0
 
-help_line_one db "COMMANDS: HELP ABOUT MEM CLS COLOR", 0
-help_line_two db "REBOOT HALT", 0
-about_line_one db "HOLYPYTHON OS v0.2-dev", 0
-about_line_two db "16-BIT X86 REAL MODE / VGA 13H", 0
+help_line_one db "COMMANDS: HELP ABOUT MEM TICKS", 0
+help_line_two db "CLS COLOR REBOOT HALT", 0
+about_line_one db "HOLYPYTHON OS v0.3-dev", 0
+about_line_two db "16-BIT X86 / PIT IRQ0 / KEY IRQ1", 0
 memory_line db "CONVENTIONAL MEMORY:", 0
 memory_unit db "KB AVAILABLE", 0
+ticks_line db "PIT TICKS (100 HZ):", 0
 cleared_message db "Screen cleared.", 0
 color_message db "Accent color changed.", 0
 reboot_message db "Rebooting...", 0
@@ -282,4 +343,8 @@ unknown_message db "Unknown command. Type HELP.", 0
 
 memory_value_buffer times 6 db 0
 memory_value_start dw 0
+ticks_value_buffer times 11 db 0
+ticks_value_start dw 0
+number_low dw 0
+number_high dw 0
 input_buffer times 31 db 0
