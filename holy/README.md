@@ -1,7 +1,9 @@
-# HolyC Language Work
+# HolyPython Language
 
-HolyC is the planned low-level systems language for HolyPython OS. It is a custom language design for this repository and is not the TempleOS HolyC implementation.
+HolyPython is the planned low-level systems language for HolyPython OS.
 
-The intended syntax is close to Intel-style Assembly: explicit registers, instructions, labels, memory operands, segments and data directives. The programmer controls addresses, storage layout, stack use and hardware access. The compiler must not hide allocations or insert automatic memory management.
+Its syntax will be close to Intel Assembly, while remaining a distinct language with a small grammar. The programmer owns memory layout and behavior: addresses, operand widths, segment selection, registers and stack operations remain explicit.
 
-Read the current proposal in [HOLYC_LANGUAGE.md](../docs/HOLYC_LANGUAGE.md). No HolyC compiler or runtime is implemented yet.
+The compiler must not add garbage collection, hidden heap allocation, implicit pointer relocation, automatic bounds checks for raw memory or hidden stack frames.
+
+Read the current design in ../docs/HOLYPYTHON_LANGUAGE.md. The compiler is not implemented yet.

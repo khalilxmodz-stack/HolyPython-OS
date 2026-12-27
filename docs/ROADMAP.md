@@ -1,58 +1,47 @@
 # Development Roadmap
 
 ## v0.1 — Bootable foundation
-
 - [x] BIOS boot sector and kernel loader
 - [x] 16-bit x86 Real Mode kernel
-- [x] VGA Mode 13h setup and 16-color palette
-- [x] Rectangle drawing helper and BIOS text
-- [x] BIOS keyboard command shell
-- [x] Floppy image and bootable ISO build
+- [x] Initial VGA palette and shell
 
 ## v0.2 — Safer kernel foundation
-
 - [x] BIOS disk-read retry and drive reset
-- [x] Kernel/stack size boundary
-- [x] Clipped rectangle drawing and bounded pixel write
-- [x] Conventional-memory query through BIOS INT 12h
-- [x] ISO 9660 and El Torito image validation
+- [x] Kernel/stack boundary
+- [x] Clipped rectangles and bounded pixel write
+- [x] Image structure validation
 
-## v0.3 — Hardware interrupts
+## v0.3 — Interrupt foundation
+- [x] PIT channel 0 near 100 Hz
+- [x] IRQ0 tick counter and BIOS time chaining
+- [x] IRQ1 keyboard queue
+- [x] Basic Set-1 ASCII translation
 
-- [x] PIT channel 0 programmed for approximately 100 Hz
-- [x] IRQ0 timer interrupt handler
-- [x] Atomic 32-bit timer tick read
-- [x] Preserve BIOS timekeeping by fractional IRQ0 chaining
-- [x] IRQ1 PS/2 keyboard interrupt handler
-- [x] Bounded keyboard scan-code ring buffer
-- [x] Set-1 ASCII translation, Shift, Caps Lock, Enter and Backspace
-- [x] Shell input moved from BIOS INT 16h to the custom keyboard driver
-- [ ] QEMU/physical-machine interactive smoke test
-- [ ] Keyboard LED and complete extended-key support
-- [ ] Centralized IRQ/PIC service abstraction
+## v0.4 — Hardware ownership
+- [x] Direct VGA Mode 13h register programming
+- [x] Direct framebuffer text renderer with built-in 5x7 font
+- [x] No BIOS INT 10h for graphics or text output
+- [x] PS/2 keyboard Caps/Num/Scroll LEDs with ACK/RESEND handling
+- [x] Extended-key event API for navigation/function keys
+- [x] PIT whole-second uptime API and sleep-by-ticks API
+- [ ] QEMU visual and interactive smoke test
+- [ ] Full keypad mapping and international layouts
 
-## v0.4 — HolyC language
-
-- [ ] Finalize assembly-oriented grammar and instruction model
-- [ ] Define memory operands, labels, sections and data directives
-- [ ] Define register and flag semantics
-- [ ] Host-side lexer/tokenizer
+## v0.5 — HolyPython language
+- [ ] Freeze assembly-near grammar and source conventions
+- [ ] Define explicit memory/address syntax and data directives
+- [ ] Lexer/tokenizer with source locations
 - [ ] Parser and diagnostics
-- [ ] Assembly-text backend prototype
+- [ ] NASM-compatible assembly-text backend prototype
+- [ ] Test programs for VGA, PIT and keyboard APIs
 
-## v0.5 — Native execution
-
-- [ ] Define near/far calling conventions
-- [ ] Native 16-bit x86 code emitter
-- [ ] Program/object format
-- [ ] Loader and explicit memory layout
-- [ ] Example HolyC programs for VGA, keyboard and PIT
+## v0.6 — Native execution
+- [ ] Flat binary/object layout
+- [ ] HolyPython program loader
+- [ ] Explicit entry-point and memory map model
+- [ ] Controlled kernel/program handoff
 
 ## v1.0 — Integrated environment
-
-- [ ] HolyC editor and assembler-like syntax highlighting
-- [ ] File browser and storage layer
-- [ ] Graphics and input APIs
-- [ ] Documentation and hardware compatibility matrix
-
-Milestones are targets, not claims that unfinished features are already implemented.
+- [ ] HolyPython editor and syntax highlighting
+- [ ] Filesystem and storage driver
+- [ ] More device drivers and documentation

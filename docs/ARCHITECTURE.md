@@ -1,71 +1,72 @@
 # HolyPython OS Architecture
 
-## v0.3 Real Mode boot and interrupt flow
+## v0.4 development boot flow
 
-1. BIOS loads the first 512-byte sector at physical address 0x7C00.
-2. The boot sector initializes a small stack and remembers the BIOS boot drive.
-3. It reads the kernel using 1.44 MB floppy CHS geometry, with disk reset and retry on a failed sector.
-4. The kernel is loaded at 1000:0000 and entered with a far jump.
-5. The kernel initializes DS, ES, SS and SP while interrupts remain disabled.
-6. The kernel saves and replaces IVT vector 08h, programs PIT channel 0, installs IVT vector 09h, then enables interrupts.
-7. VGA Mode 13h and the 16-color palette are initialized.
-8. IRQ0 updates a 32-bit monotonic tick counter at approximately 100 Hz.
-9. IRQ1 collects raw PS/2 Set-1 scan codes into a keyboard ring buffer.
-10. Foreground code translates scan codes and feeds the command shell.
+1. BIOS loads the first sector at physical address 0x7C00.
+2. The bootloader uses legacy BIOS disk services to load the kernel at 1000:0000.
+3. The kernel initializes segment registers and its stack with interrupts disabled.
+4. The kernel saves/replaces IVT vector 08h, programs PIT channel 0, installs IVT vector 09h and enables interrupts.
+5. The direct VGA driver programs the Sequencer, CRTC, Graphics Controller and Attribute Controller for Mode 13h.
+6. The VGA DAC receives the first 16 system palette entries.
+7. Text is rendered by the built-in 5×7 bitmap font into A000:0000. No BIOS video interrupt is used.
+8. IRQ0 advances a monotonic tick counter at approximately 100 Hz and an uptime counter in whole seconds.
+9. IRQ1 reads PS/2 scan-code bytes from port 60h and queues them for foreground translation.
+10. Foreground code translates ASCII and extended key events. Lock-key LED commands are acknowledged through IRQ1.
 
-## PIT timer and IRQ0
+## Direct VGA driver
 
-The 8253/8254 PIT input clock is approximately 1,193,182 Hz. Channel 0 is programmed in mode 3 (square-wave generator) with divisor 11,932, producing approximately 100 interrupts per second.
+The kernel does not call BIOS INT 10h to select video mode or print text.
 
-The 32-bit timer counter is stored as two 16-bit words. IRQ0 increments the low word and carries into the high word. The timer read routine disables maskable interrupts only long enough to take an atomic DX:AX snapshot, then restores the caller's FLAGS.
+- Resolution: 320×200.
+- Mode: VGA Mode 13h programmed using indexed ports 3C2h, 3C4h/3C5h, 3D4h/3D5h, 3CEh/3CFh and 3C0h.
+- Framebuffer: segment A000h, offset 0000h.
+- Pixel format: one byte per pixel.
+- Palette: first 16 DAC entries configured through ports 3C8h/3C9h.
+- Text: built-in 5×7 column font, rendered as pixels; text cells are 8×8.
+- Graphics: clipped rectangle fill and bounded pixel write.
 
-The legacy BIOS timer vector is saved before INT 08h is replaced. At 100 Hz, calling the BIOS handler for every IRQ would make BIOS timekeeping run roughly 5.5 times too quickly. A fractional phase accumulator therefore chains the original BIOS INT 08h handler at approximately 18.206 Hz. On ticks that are not chained, the custom handler sends the master PIC its EOI directly. On chained ticks, the BIOS handler owns the EOI.
+The font table covers ASCII space through uppercase Z. Lowercase input is normalized to uppercase. Unsupported characters render as a question mark.
 
-This implementation leaves the 8259 PIC in its BIOS legacy mapping. It does not remap IRQ vectors.
+## PIT timer and API
 
-## PS/2 keyboard and IRQ1
+PIT channel 0 is programmed in mode 3 with divisor 11,932 from an input clock near 1,193,182 Hz. This produces approximately 100 IRQ0 interrupts per second.
 
-The keyboard driver installs its handler at IVT vector 09h, the standard legacy IRQ1 vector. The handler reads port 60h, stores the scan-code byte in a 32-entry ring buffer, increments a drop counter if the buffer is full, sends EOI to the master PIC and returns with IRET.
+- **pit_init:** install IRQ0 and program channel 0.
+- **pit_get_ticks:** return monotonic ticks as DX:AX.
+- **pit_get_seconds:** return whole uptime seconds as DX:AX.
+- **pit_sleep_ticks:** sleep for CX ticks (less than 65,536 ticks).
+- **timer_read_centiseconds:** return the current 0..99 sub-second count in AX.
 
-The interrupt handler deliberately does not translate keys, print text or call BIOS functions. Foreground code consumes the queue and translates Set-1 scan codes to ASCII. The current translation layer handles:
+The seconds counter advances after each 100 PIT IRQs. It is uptime, not wall-clock time. The original BIOS INT 08h handler is chained fractionally at approximately 18.206 Hz so BIOS time-of-day is not accelerated by the 100 Hz PIT rate.
 
-- Alphabetic keys, digits and common punctuation.
-- Left and right Shift make/break state.
-- Caps Lock toggling without repeated toggles while the key is held.
-- Enter and Backspace.
-- E0 extended-key prefixes and the multi-byte Pause sequence are ignored safely.
+## PS/2 keyboard, IRQ1 and LEDs
 
-The shell no longer calls BIOS INT 16h. The custom driver owns INT 09h while active, so BIOS keyboard-buffer services are not expected to receive the keystrokes.
+The driver owns INT 09h and receives IRQ1 using the legacy master PIC mapping.
 
-The queue uses one empty slot to distinguish full from empty, so its usable capacity is 31 scan-code bytes. Its producer is the IRQ1 handler and its consumer is foreground code.
+- IRQ1 reads port 60h and queues scan codes in a 32-byte ring buffer.
+- ACK (FAh) and RESEND (FEh) replies are intercepted and signalled to foreground code.
+- Foreground translation handles Set-1 make/break codes, left/right Shift, Ctrl and Alt, Caps Lock, Num Lock and Scroll Lock.
+- Lock changes call the keyboard LED API, which sends command EDh and the LED bit mask, retrying RESEND up to three times.
+- LED acknowledgement waits use IRQ1 plus PIT timeout. The IRQ handler does not busy-wait or call display services.
+- keyboard_get_key returns AH=0 and AL=ASCII, or AH=1 and AL=an extended navigation/function key.
+- keyboard_get_char filters extended events and returns ASCII to the basic command shell.
+- E0 extended prefixes and the Pause sequence are handled separately.
 
-## PIC and interrupt policy
+The ring has 31 usable scan-code bytes because one slot distinguishes full from empty. A full queue increments keyboard_dropped.
 
-The kernel retains the PC/XT-compatible master-PIC vector mapping used by the BIOS: IRQ0 -> INT 08h and IRQ1 -> INT 09h. Initialization unmasks IRQ0 and IRQ1 while preserving the other master-PIC mask bits. No slave-PIC lines are enabled by this milestone.
+## PIC and memory
 
-Kernel initialization installs both vectors and programs the PIT while IF=0. STI is executed only after the handlers and queues are ready.
+The PIC retains the BIOS legacy mapping: IRQ0 -> INT 08h and IRQ1 -> INT 09h. Only master IRQ0 and IRQ1 are unmasked.
 
-## Memory model
+The kernel loads at segment 1000h and is limited to 56 KiB, leaving 8 KiB stack headroom in its 64 KiB segment.
 
-The kernel is loaded at segment 0x1000, physical address 0x10000. The binary is limited to 56 KiB, leaving the final 8 KiB of the 64 KiB segment as initial stack headroom. The stack starts near offset 0xFFFE.
+Real Mode has no paging, virtual memory, process isolation or protected-mode privilege separation. This remains a single-kernel experiment.
 
-This remains a deliberately simple Real Mode environment. There is no paging, virtual memory, protected-mode privilege separation, process isolation, heap allocator or user mode.
+## Remaining limitations
 
-## Video
-
-- Mode: VGA 13h
-- Resolution: 320×200
-- Framebuffer: physical address 0xA0000
-- Pixel format: one byte per pixel
-- System palette: DAC entries 0 through 15
-- Drawing: clipped rectangle fill and bounds-checked pixel write
-- Text: BIOS teletype output
-
-## Known limitations
-
-- BIOS and 1.44 MB floppy CHS geometry are assumed during boot.
-- The keyboard driver targets the legacy PC/AT PS/2 controller and Set-1-compatible scan codes.
-- No protected mode, paging, heap allocator, filesystem or USB driver.
-- No custom PIT channel 1/2 services or scheduler.
-- No keyboard LED control, international layout or full extended-key mapping yet.
-- No native HolyC compiler in this milestone.
+- Boot-time disk loading still uses BIOS INT 13h and assumes 1.44 MB floppy CHS geometry.
+- MEM still uses BIOS INT 12h for conventional-memory reporting.
+- Keyboard target is a legacy PS/2 controller with Set-1-compatible scan codes.
+- International layouts and all rare scan sequences are not implemented.
+- No filesystem, USB driver, scheduler or user mode.
+- No native HolyPython compiler yet.

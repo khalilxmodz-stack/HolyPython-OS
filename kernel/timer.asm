@@ -1,28 +1,23 @@
-; 8253/8254 PIT timer and BIOS IRQ0 chaining.
-; The kernel runs in 16-bit x86 Real Mode with the legacy PIC mapping:
-; IRQ0 -> INT 08h, IRQ1 -> INT 09h.
+; 8253/8254 PIT timer with BIOS-compatible IRQ0 chaining.
+; Legacy PIC vector mapping remains IRQ0 -> INT 08h and IRQ1 -> INT 09h.
 
-PIT_INPUT_HZ       equ 1193182
-PIT_TARGET_HZ      equ 100
-PIT_DIVISOR        equ 11932
+PIT_INPUT_HZ equ 1193182
+PIT_TARGET_HZ equ 100
+PIT_DIVISOR equ 11932
 
-; Install our IRQ0 handler while IF=0. The BIOS INT 08h handler is saved
-; and chained at its original ~18.2 Hz rate to keep BIOS time-of-day correct.
+pit_init:
 timer_init:
     push ax
     push dx
     push es
-
     xor ax, ax
     mov es, ax
 
-    ; Save the original INT 08h offset:segment from the Interrupt Vector Table.
     mov ax, [es:0x0020]
     mov [old_timer_vector], ax
     mov ax, [es:0x0022]
     mov [old_timer_vector + 2], ax
 
-    ; Install timer_irq_handler as INT 08h.
     mov ax, timer_irq_handler
     mov [es:0x0020], ax
     mov ax, cs
@@ -30,9 +25,11 @@ timer_init:
 
     mov word [timer_ticks], 0
     mov word [timer_ticks + 2], 0
+    mov word [timer_seconds], 0
+    mov word [timer_seconds + 2], 0
+    mov word [timer_subsecond], 0
     mov word [bios_phase], 0
 
-    ; Unmask only master-PIC IRQ0 and IRQ1; preserve all other mask bits.
     in al, 0x21
     and al, 0xFC
     out 0x21, al
@@ -50,8 +47,8 @@ timer_init:
     pop ax
     ret
 
-; Return the monotonic PIT interrupt count in DX:AX.
-; The snapshot is atomic with respect to IRQ0.
+; DX:AX = monotonic PIT interrupt count.
+pit_get_ticks:
 timer_read_ticks:
     pushf
     cli
@@ -60,12 +57,46 @@ timer_read_ticks:
     popf
     ret
 
-; IRQ0: count every PIT edge. Chain to the BIOS handler approximately
-; 18.206 times per second; otherwise acknowledge the master PIC ourselves.
+; DX:AX = whole seconds since pit_init.
+pit_get_seconds:
+timer_read_seconds:
+    pushf
+    cli
+    mov ax, [timer_seconds]
+    mov dx, [timer_seconds + 2]
+    popf
+    ret
+
+; AX = sub-second tick within the current second (0..99).
+timer_read_centiseconds:
+    pushf
+    cli
+    mov ax, [timer_subsecond]
+    popf
+    ret
+
+; Sleep for CX PIT ticks. CX=0 returns immediately; max interval is 65535 ticks.
+pit_sleep_ticks:
+    test cx, cx
+    jz .sleep_done
+    push bx
+    mov bx, cx
+    call timer_read_ticks
+    mov [pit_sleep_start], ax
+.sleep_loop:
+    sti
+    hlt
+    call timer_read_ticks
+    sub ax, [pit_sleep_start]
+    cmp ax, bx
+    jb .sleep_loop
+    pop bx
+.sleep_done:
+    ret
+
 timer_irq_handler:
     push ax
     push ds
-
     mov ax, cs
     mov ds, ax
 
@@ -74,8 +105,16 @@ timer_irq_handler:
     inc word [timer_ticks + 2]
 .no_tick_carry:
 
-    ; 9103 / 50000 * 100 Hz = 18.206 BIOS ticks per second.
-    ; This fractional accumulator prevents BIOS time from running 5.5x fast.
+    inc word [timer_subsecond]
+    cmp word [timer_subsecond], 100
+    jb .no_second
+    mov word [timer_subsecond], 0
+    inc word [timer_seconds]
+    jnz .no_second
+    inc word [timer_seconds + 2]
+.no_second:
+
+    ; Preserve BIOS 18.206 Hz timekeeping when PIT runs at 100 Hz.
     add word [bios_phase], 9103
     cmp word [bios_phase], 50000
     jb .acknowledge_pic
@@ -88,11 +127,13 @@ timer_irq_handler:
 .acknowledge_pic:
     mov al, 0x20
     out 0x20, al
-
     pop ds
     pop ax
     iret
 
 old_timer_vector dd 0
-timer_ticks      dd 0
-bios_phase       dw 0
+timer_ticks dd 0
+timer_seconds dd 0
+timer_subsecond dw 0
+bios_phase dw 0
+pit_sleep_start dw 0

@@ -2,39 +2,43 @@
 
 **Think Low. Code Native. Run on Metal.**
 
-HolyPython OS is an experimental 16-bit x86 operating-system project. The v0.3 development build boots through the legacy BIOS, enters a Real Mode kernel, initializes VGA Mode 13h and installs a 100 Hz PIT timer plus an interrupt-driven PS/2 keyboard input path.
+HolyPython OS is an experimental 16-bit x86 operating-system project. The v0.4 development build uses a BIOS bootloader, then takes direct control of VGA hardware, the PIT timer and the PS/2 keyboard through x86 I/O ports and interrupt handlers.
 
-> **Current status:** v0.3 development foundation. The kernel now uses IRQ0 for timer ticks and IRQ1 for keyboard scan-code collection. HolyC is the planned low-level systems language for the project; its design is separate from the kernel implementation and its compiler is not yet implemented.
+> **Current status:** v0.4 development foundation. VGA Mode 13h setup and text rendering are performed by the kernel without BIOS video interrupts. IRQ0 provides a 100 Hz timebase, and IRQ1 provides buffered PS/2 keyboard input with lock LEDs and extended-key events.
 
-## Current kernel features
+## Kernel features
 
 - 16-bit x86 BIOS boot sector and Real Mode kernel.
-- Kernel loaded from a 1.44 MB floppy image using BIOS CHS disk reads, with up to three attempts per sector.
-- VGA Mode 13h graphics at 320×200 with a custom 16-color system palette.
-- Bounds-checked rectangle drawing and a pixel primitive.
-- 8253/8254 PIT channel 0 programmed for approximately 100 timer interrupts per second.
-- IRQ0 timer counter with an atomic 32-bit tick read.
-- Original BIOS INT 08h timer handler chained at approximately 18.206 Hz to preserve BIOS time-of-day behavior.
-- IRQ1 PS/2 keyboard handler using the default legacy PIC/IVT mapping.
-- 32-byte keyboard ring buffer, Set-1 scan-code translation, Shift and Caps Lock tracking, Backspace and Enter.
-- Shell command input no longer depends on BIOS INT 16h.
-- GitHub Actions build for a bootable floppy image and El Torito ISO artifact.
-- Structural validation of the floppy boot sector, ISO 9660 descriptor and El Torito boot catalog.
+- Kernel loaded from a 1.44 MB floppy image using BIOS CHS reads, with up to three attempts per sector.
+- VGA Mode 13h programmed directly through Sequencer, CRTC, Graphics Controller and Attribute Controller registers.
+- Direct 320×200 framebuffer at A000:0000.
+- Built-in 5×7 font; text output does not call BIOS INT 10h.
+- 16-color system palette programmed through the VGA DAC.
+- Bounds-checked pixel writes and clipped rectangle drawing.
+- 8253/8254 PIT channel 0 at approximately 100 Hz.
+- IRQ0 monotonic 32-bit tick counter and whole-second uptime counter.
+- PIT API: **pit_init**, **pit_get_ticks**, **pit_get_seconds**, **pit_sleep_ticks**.
+- Original BIOS INT 08h timer handler chained at its original rate to preserve BIOS timekeeping.
+- IRQ1 PS/2 Set-1 keyboard input with a 32-byte ring buffer.
+- Shift, Ctrl, Alt, Caps Lock, Num Lock and Scroll Lock state.
+- PS/2 keyboard LEDs updated with command 0xED and IRQ-driven ACK/RESEND handling.
+- Extended-key events for arrows, Home, End, Insert, Delete, Page Up/Down and function keys.
+- Shell no longer uses BIOS INT 16h or BIOS INT 10h for keyboard and text I/O.
+- Structural validation of floppy, ISO 9660 and El Torito images.
 
 ## Shell commands
 
 | Command | Action |
 | --- | --- |
 | **HELP** | Show available commands |
-| **ABOUT** | Show architecture and interrupt information |
-| **MEM** | Display BIOS-reported conventional memory |
-| **TICKS** | Display the 100 Hz PIT tick counter |
+| **ABOUT** | Show architecture information |
+| **MEM** | BIOS-reported conventional memory |
+| **TICKS** | Show total PIT ticks |
+| **TIME** | Show whole seconds since timer initialization |
 | **CLS** | Redraw the system screen |
 | **COLOR** | Cycle the header accent color |
 | **REBOOT** | Reboot through BIOS |
 | **HALT** | Halt the CPU |
-
-Commands are case-insensitive.
 
 ## Build
 
@@ -51,7 +55,7 @@ Output:
 - **build/HolyPythonOS.img** — 1.44 MB BIOS floppy image.
 - **build/HolyPythonOS.iso** — ISO with an El Torito floppy-emulation boot image.
 
-The kernel is limited to 56 KiB. The remaining 8 KiB of its 64 KiB load segment is reserved as initial stack headroom.
+The kernel is limited to 56 KiB, leaving 8 KiB initial stack headroom.
 
 ## Run with QEMU
 
@@ -61,41 +65,41 @@ Or:
 
     qemu-system-i386 -cdrom build/HolyPythonOS.iso -boot d
 
-Use the **TICKS** command to confirm that the kernel's 100 Hz counter advances. Type on the emulated keyboard to exercise the IRQ1 input path and shell translation.
+Use **TIME** and **TICKS** to inspect the PIT API. Press Caps Lock, Num Lock or Scroll Lock to update keyboard LEDs. Arrow and navigation keys are exposed as extended events by keyboard_get_key; the basic shell currently consumes ASCII through keyboard_get_char.
 
-## Interrupt and hardware model
+## Hardware ownership
 
-This milestone keeps the legacy Real Mode PIC mapping: IRQ0 is delivered through INT 08h and IRQ1 through INT 09h. The PIC is not remapped. The timer handler saves and chains the original BIOS timer vector on a fractional schedule so BIOS timekeeping is not accidentally accelerated by the faster PIT rate.
+The bootloader still uses legacy BIOS disk services to load the kernel. Once the kernel starts, VGA setup, palette, drawing and text rendering use direct VGA registers and framebuffer memory. The keyboard driver owns IRQ1/INT 09h and does not use BIOS INT 16h. The timer driver owns IRQ0/INT 08h and chains the original BIOS handler fractionally to retain BIOS clock cadence.
 
-The keyboard IRQ handler consumes scan-code bytes from port 60h and places them in a bounded ring buffer. ASCII translation and modifier handling run in foreground code, not inside the interrupt handler. The keyboard handler owns INT 09h while this driver is active; BIOS INT 16h keyboard services are not used by the shell.
+The PIC remains in its BIOS legacy mapping. The target keyboard is a legacy PS/2 controller with Set-1-compatible scan codes. This remains an experimental Real Mode single-kernel system without paging, protected-mode isolation, a filesystem or USB drivers.
 
-Real Mode does not provide protected-mode privilege rings, process isolation, virtual memory or memory protection. This remains an experimental single-kernel environment.
+## HolyPython language direction
 
-## HolyC language direction
+**HolyPython** is the planned low-level systems language for the project. Its syntax should be close to Intel Assembly, but with a small set of consistent language constructs and its own grammar. The programmer has complete explicit control over memory addresses, data widths, segments, registers and stack behavior.
 
-HolyC is intended to be a project-specific, assembly-oriented systems language. Its syntax will favor Intel-style instructions, explicit registers, labels, memory operands and segment:offset addressing. The programmer chooses memory addresses and data layout; the language will not insert garbage collection, hidden heap allocation or automatic memory management.
+HolyPython will not insert garbage collection, hidden heap allocations, automatic pointer relocation, implicit bounds checks on raw memory operations or hidden stack frames. The compiler must preserve explicit memory operations and make generated machine code inspectable.
 
-See [the HolyC design draft](docs/HOLYC_LANGUAGE.md). HolyC is a custom language design for this project, not the TempleOS HolyC implementation.
+Read the HolyPython language design in **docs/HOLYPYTHON_LANGUAGE.md**. No HolyPython compiler is implemented yet.
 
 ## Project layout
 
     boot/       BIOS boot sector
     kernel/     Real Mode kernel, PIT and keyboard IRQ drivers
-    graphics/   VGA mode, palette, drawing and text helpers
-    holy/       HolyC language and future compiler
+    graphics/   Direct VGA driver and built-in bitmap font
+    holy/       HolyPython language and future compiler
     docs/       Architecture, language and roadmap documents
     scripts/    Image creation and verification tools
     .github/    Continuous integration workflow
 
 ## Roadmap
 
-- **v0.1:** BIOS boot, Real Mode kernel, VGA palette and command shell.
-- **v0.2:** Safer BIOS reads, bounded graphics primitives and basic system information.
+- **v0.1:** BIOS boot, Real Mode kernel and VGA shell.
+- **v0.2:** Safer boot, clipped graphics and system information.
 - **v0.3:** PIT timer and interrupt-driven keyboard input.
-- **v0.4:** HolyC grammar, tokenizer and parser prototype.
-- **v0.5:** Native 16-bit x86 code generation and controlled program execution.
-- **v1.0:** Integrated graphical environment and development tools.
+- **v0.4:** Direct VGA, keyboard LEDs/extended keys and PIT uptime API.
+- **v0.5:** HolyPython lexer/parser and inspectable 16-bit x86 assembly backend.
+- **v1.0:** HolyPython program loader, graphical tools and expanded device drivers.
 
 ## License
 
-The project is released under **The Unlicense**. See [LICENSE](LICENSE).
+The project is released under **The Unlicense**. See LICENSE.
