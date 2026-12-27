@@ -225,9 +225,8 @@ print_at:
     mov [print_row], dh
     mov [print_col], dl
     mov [print_color], bl
-    xor ax, ax
-    mov al, bl
-    mov [print_color_word], ax
+    mov [print_color_word], bl
+    mov byte [print_color_word + 1], 0
     push ax
     push bx
     push cx
