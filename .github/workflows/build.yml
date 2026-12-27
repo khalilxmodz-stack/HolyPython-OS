@@ -3,15 +3,22 @@ name: Build HolyPython OS
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: holypython-build
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Assemble boot image and ISO
+    name: Assemble and verify boot images
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -19,9 +26,9 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm xorriso make python3
+          sudo apt-get install -y nasm xorriso
 
-      - name: Build images
+      - name: Build and verify images
         run: |
           make clean
           make all
@@ -30,7 +37,7 @@ jobs:
       - name: Upload bootable images
         uses: actions/upload-artifact@v4
         with:
-          name: HolyPython-OS-v0.1-${{ github.sha }}
+          name: HolyPython-OS-v0.2
           path: |
             build/HolyPythonOS.iso
             build/HolyPythonOS.img

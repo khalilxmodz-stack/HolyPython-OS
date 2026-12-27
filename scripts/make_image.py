@@ -8,7 +8,8 @@ from pathlib import Path
 
 FLOPPY_SIZE = 1_474_560
 SECTOR_SIZE = 512
-MAX_KERNEL_SIZE = 65_536
+# Leave at least 8 KiB between the kernel end and the top-of-segment stack.
+MAX_KERNEL_SIZE = 56 * 1024
 
 
 def main() -> int:
@@ -28,7 +29,9 @@ def main() -> int:
     if not kernel:
         raise SystemExit("Kernel binary is empty")
     if len(kernel) > MAX_KERNEL_SIZE:
-        raise SystemExit(f"Kernel is larger than the 64 KiB Real Mode load window: {len(kernel)} bytes")
+        raise SystemExit(
+            f"Kernel exceeds the 56 KiB limit (8 KiB stack headroom): {len(kernel)} bytes"
+        )
     if SECTOR_SIZE + len(kernel) > FLOPPY_SIZE:
         raise SystemExit("Kernel does not fit in a 1.44 MB floppy image")
 
@@ -41,7 +44,7 @@ def main() -> int:
 
     sectors = (len(kernel) + SECTOR_SIZE - 1) // SECTOR_SIZE
     print(f"Created {args.output} ({FLOPPY_SIZE} bytes)")
-    print(f"Kernel: {len(kernel)} bytes, {sectors} sectors")
+    print(f"Kernel: {len(kernel)} bytes, {sectors} sectors (maximum 112)")
     return 0
 
 

@@ -9,27 +9,33 @@
 - [x] Rectangle drawing helper
 - [x] BIOS keyboard command shell
 - [x] Floppy image and bootable ISO build
+- [x] GitHub Actions image build
+
+## v0.2 — Safer kernel foundation
+
+- [x] BIOS disk-read retry and drive reset
+- [x] Kernel/stack size boundary
+- [x] Clipped rectangle drawing
+- [x] Bounds-checked pixel primitive
+- [x] Conventional-memory query through BIOS INT 12h
+- [x] ISO 9660 and El Torito image validation
 - [ ] QEMU visual smoke test on every release
+- [ ] Centralized BIOS service wrappers
 
-## v0.2 — Hardware basics
+## v0.3 — Hardware and graphics
 
-- [ ] Centralized BIOS/interrupt service wrappers
 - [ ] PIT timer tick abstraction
 - [ ] Keyboard input module and key event structure
-- [ ] Robust disk-read retries and boot diagnostics
 - [ ] Basic memory map documentation
-
-## v0.3 — Graphics engine
-
-- [ ] Pixel and line primitives
+- [ ] Horizontal/vertical line primitives
 - [ ] Bitmap font renderer
 - [ ] Blitting and sprite support
-- [ ] Clipping and bounds checks
 - [ ] Frame pacing and double-buffer experiments
 
 ## v0.4 — HolyPython language
 
-- [ ] Language specification and grammar
+- [x] Initial language design draft
+- [ ] Finalize language specification and grammar
 - [ ] Lexer/tokenizer
 - [ ] Parser and diagnostics
 - [ ] First interpreter/compiler prototype
@@ -40,7 +46,7 @@
 - [ ] 16-bit x86 machine-code emitter
 - [ ] Object/program format
 - [ ] Explicit memory and calling conventions
-- [ ] Program loader and safe execution boundaries
+- [ ] Program loader and controlled execution boundaries
 
 ## v1.0 — Integrated environment
 

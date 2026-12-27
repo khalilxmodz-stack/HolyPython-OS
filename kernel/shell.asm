@@ -87,6 +87,11 @@ shell_execute:
     jz .about
 
     mov si, input_buffer
+    mov di, cmd_mem
+    call string_equals
+    jz .memory
+
+    mov si, input_buffer
     mov di, cmd_clear
     call string_equals
     jz .clear
@@ -134,6 +139,31 @@ shell_execute:
     mov dl, 2
     mov bl, 15
     mov si, about_line_two
+    call print_at
+    ret
+
+.memory:
+    ; BIOS INT 12h reports conventional memory in KiB.
+    int 0x12
+    call format_u16
+    mov [memory_value_start], si
+
+    mov dh, 21
+    mov dl, 2
+    mov bl, 15
+    mov si, memory_line
+    call print_at
+
+    mov dh, 22
+    mov dl, 2
+    mov bl, 15
+    mov si, [memory_value_start]
+    call print_at
+
+    mov dh, 22
+    mov dl, 8
+    mov bl, 15
+    mov si, memory_unit
     call print_at
     ret
 
@@ -186,6 +216,28 @@ show_message:
     call print_at
     ret
 
+; Convert unsigned AX to decimal; returns DS:SI pointing at the first digit.
+format_u16:
+    push bx
+    push dx
+    push di
+    mov di, memory_value_buffer + 5
+    mov byte [di], 0
+    mov bx, 10
+.convert:
+    xor dx, dx
+    div bx
+    add dl, '0'
+    dec di
+    mov [di], dl
+    test ax, ax
+    jnz .convert
+    mov si, di
+    pop di
+    pop dx
+    pop bx
+    ret
+
 ; Compare DS:SI and DS:DI zero-terminated strings.
 ; Returns ZF=1 when equal.
 string_equals:
@@ -209,15 +261,18 @@ string_equals:
 prompt_text db "HPOS> ", 0
 cmd_help db "HELP", 0
 cmd_about db "ABOUT", 0
+cmd_mem db "MEM", 0
 cmd_clear db "CLS", 0
 cmd_color db "COLOR", 0
 cmd_reboot db "REBOOT", 0
 cmd_halt db "HALT", 0
 
-help_line_one db "COMMANDS: HELP ABOUT CLS COLOR", 0
+help_line_one db "COMMANDS: HELP ABOUT MEM CLS COLOR", 0
 help_line_two db "REBOOT HALT", 0
-about_line_one db "HOLYPYTHON OS v0.1", 0
+about_line_one db "HOLYPYTHON OS v0.2-dev", 0
 about_line_two db "16-BIT X86 REAL MODE / VGA 13H", 0
+memory_line db "CONVENTIONAL MEMORY:", 0
+memory_unit db "KB AVAILABLE", 0
 cleared_message db "Screen cleared.", 0
 color_message db "Accent color changed.", 0
 reboot_message db "Rebooting...", 0
@@ -225,4 +280,6 @@ halted_message db "CPU halted.", 0
 empty_message db "Type HELP to list commands.", 0
 unknown_message db "Unknown command. Type HELP.", 0
 
+memory_value_buffer times 6 db 0
+memory_value_start dw 0
 input_buffer times 31 db 0

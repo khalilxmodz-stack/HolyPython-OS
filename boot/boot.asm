@@ -5,8 +5,9 @@ ORG 0x7C00
     %define KERNEL_SECTORS 1
 %endif
 
-%if KERNEL_SECTORS < 1 || KERNEL_SECTORS > 128
-    %error "KERNEL_SECTORS must be between 1 and 128"
+; Keep 8 KiB of initial stack headroom in the 64 KiB kernel segment.
+%if KERNEL_SECTORS < 1 || KERNEL_SECTORS > 112
+    %error "KERNEL_SECTORS must be between 1 and 112"
 %endif
 
 start:
@@ -20,7 +21,6 @@ start:
     sti
 
     mov [boot_drive], dl
-
     mov si, boot_message
     call print_string
 
@@ -36,6 +36,9 @@ start:
 
 .load_kernel:
     push cx
+    mov byte [read_retries], 3
+
+.retry_read:
     mov ax, 0x0201
     mov ch, [current_cylinder]
     mov cl, [current_sector]
@@ -46,8 +49,26 @@ start:
     int 0x13
     pop es
     pop bx
-    jc disk_error
+    jnc .sector_ready
 
+    ; Reset the selected drive before retrying a failed sector read.
+    push ax
+    push bx
+    push dx
+    push es
+    xor ah, ah
+    mov dl, [boot_drive]
+    int 0x13
+    pop es
+    pop dx
+    pop bx
+    pop ax
+
+    dec byte [read_retries]
+    jnz .retry_read
+    jmp disk_error
+
+.sector_ready:
     add bx, 512
     jnc .no_segment_wrap
     mov ax, es
@@ -55,6 +76,7 @@ start:
     mov es, ax
 .no_segment_wrap:
 
+    ; Advance through the standard 18-sector, 2-head floppy geometry.
     inc byte [current_sector]
     cmp byte [current_sector], 19
     jb .next_sector
@@ -67,7 +89,6 @@ start:
 .next_sector:
     pop cx
     loop .load_kernel
-
     jmp 0x1000:0x0000
 
 disk_error:
@@ -95,9 +116,10 @@ boot_drive db 0
 current_sector db 0
 current_head db 0
 current_cylinder db 0
+read_retries db 0
 
 boot_message db 13, 10, "HolyPython OS bootloader", 13, 10, 0
-disk_error_message db 13, 10, "Disk read error. Check boot image.", 13, 10, 0
+disk_error_message db 13, 10, "Disk read failed after 3 attempts.", 13, 10, 0
 
 TIMES 510 - ($ - $$) db 0
 DW 0xAA55

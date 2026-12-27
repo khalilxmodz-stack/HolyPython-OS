@@ -20,7 +20,7 @@ $(KERNEL_BIN): kernel/kernel.asm kernel/shell.asm graphics/vga.asm | $(BUILD_DIR
 	$(NASM) -f bin -I . -o $@ kernel/kernel.asm
 
 $(BOOT_BIN): boot/boot.asm $(KERNEL_BIN) | $(BUILD_DIR)
-	@sectors=$$(python3 -c 'import os; print((os.path.getsize("$(KERNEL_BIN)") + 511) // 512)'); \
+	@sectors=$$($(PYTHON) -c 'import os; print((os.path.getsize("$(KERNEL_BIN)") + 511) // 512)'); \
 	$(NASM) -f bin -D KERNEL_SECTORS=$$sectors -o $@ boot/boot.asm
 
 $(FLOPPY_IMG): $(BOOT_BIN) $(KERNEL_BIN) scripts/make_image.py

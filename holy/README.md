@@ -1,7 +1,7 @@
 # HolyPython Language Work
 
-The HolyPython language and its native compiler are planned parts of this operating system, but are not yet implemented in v0.1.
+The HolyPython language and its native compiler are planned parts of this operating system. The current OS image does not contain a HolyPython compiler or runtime.
 
-The language design will be documented here before the tokenizer and compiler are added. The intended initial target is 16-bit x86 Real Mode, with explicit control over memory, registers, calling conventions and generated machine code.
+The first design draft is in [HOLYPYTHON_LANGUAGE.md](../docs/HOLYPYTHON_LANGUAGE.md). It defines a small, statically typed, low-level language for 16-bit x86 Real Mode. The draft emphasizes explicit memory operations and the absence of hidden allocation or garbage collection.
 
-No HolyPython source file is executable in the current v0.1 image.
+The language design must be reviewed and stabilized before a tokenizer, parser or native code generator is added.
