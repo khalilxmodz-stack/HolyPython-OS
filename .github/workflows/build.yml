@@ -37,7 +37,7 @@ jobs:
       - name: Upload bootable images
         uses: actions/upload-artifact@v4
         with:
-          name: HolyPython-OS-v0.2
+          name: HolyPython-OS-v0.3
           path: |
             build/HolyPythonOS.iso
             build/HolyPythonOS.img

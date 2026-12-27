@@ -112,15 +112,18 @@ keyboard_get_char:
 .next_scan_code:
     call keyboard_read_scancode
 
+    ; Consume the five trailing bytes of the multi-byte Pause sequence
+    ; before interpreting embedded E1h/E0h bytes as new prefixes.
+    cmp byte [keyboard_pause_remaining], 0
+    je .check_prefix
+    dec byte [keyboard_pause_remaining]
+    jmp .next_scan_code
+
+.check_prefix:
     cmp al, 0xE0
     je .extended_prefix
     cmp al, 0xE1
     je .pause_prefix
-
-    cmp byte [keyboard_pause_remaining], 0
-    je .check_extended
-    dec byte [keyboard_pause_remaining]
-    jmp .next_scan_code
 
 .check_extended:
     cmp byte [keyboard_extended], 0
@@ -169,6 +172,11 @@ keyboard_get_char:
     je .right_shift_down
     cmp al, 0x3A
     je .caps_key_down
+
+    ; The lookup tables contain exactly 3Ah entries (00h..39h).
+    ; Ignore function and other scan codes outside that range.
+    cmp al, 0x39
+    ja .next_scan_code
 
     ; Decide whether this key is a letter. Caps Lock affects letters only.
     mov dl, [keyboard_shift_left]
