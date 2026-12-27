@@ -28,6 +28,15 @@ set_video_mode:
     dec dx
     loop .seq_loop
 
+    ; Unlock CRTC registers 00h..07h before changing horizontal/vertical timing.
+    mov dx, 0x03D4
+    mov al, 0x11
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0x7F
+    out dx, al
+
     ; CRTC registers 00h..18h.
     mov si, vga_crtc
     mov cx, 25
