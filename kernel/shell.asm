@@ -1,5 +1,4 @@
-; Command shell uses the IRQ1 keyboard queue and direct VGA text renderer.
-
+; Command shell uses IRQ1 keyboard input and the direct VGA renderer.
 draw_prompt:
     mov ax, 14
     mov bx, 140
@@ -29,7 +28,6 @@ shell_read_command:
     jae .read_key
     cmp bx, 30
     jae .read_key
-
     mov [input_buffer + bx], al
     inc bx
     push bx
@@ -44,7 +42,6 @@ shell_read_command:
     call print_at
     pop bx
     jmp .read_key
-
 .backspace:
     cmp bx, 0
     je .read_key
@@ -61,7 +58,6 @@ shell_read_command:
     call fill_rect
     pop bx
     jmp .read_key
-
 .finish:
     mov byte [input_buffer + bx], 0
     ret
@@ -96,9 +92,17 @@ shell_execute:
     call string_equals
     jz .color
     mov si, input_buffer
+    mov di, cmd_dir
+    call string_equals
+    jz .dir
+    mov si, input_buffer
     mov di, cmd_run
     call string_equals
-    jz .run
+    jz .run_list
+    mov si, input_buffer
+    mov di, cmd_run_prefix
+    call string_starts_with
+    jz .run_named
     mov si, input_buffer
     mov di, cmd_reboot
     call string_equals
@@ -136,7 +140,6 @@ shell_execute:
     mov si, about_line_two
     call print_at
     ret
-
 .memory:
     int 0x12
     call format_u16
@@ -157,7 +160,6 @@ shell_execute:
     mov si, memory_unit
     call print_at
     ret
-
 .ticks:
     call pit_get_ticks
     call format_u32
@@ -173,7 +175,6 @@ shell_execute:
     mov si, [ticks_value_start]
     call print_at
     ret
-
 .time:
     call pit_get_seconds
     call format_u32
@@ -189,7 +190,6 @@ shell_execute:
     mov si, [ticks_value_start]
     call print_at
     ret
-
 .clear:
     call draw_screen
     mov si, cleared_message
@@ -206,12 +206,23 @@ shell_execute:
     mov si, color_message
     call show_message
     ret
-.reboot:
-    mov si, reboot_message
-    call show_message
-    int 0x19
-    jmp .reboot
-.run:
+.dir:
+    call fat12_list_files
+    jc .filesystem_error
+    ret
+.run_list:
+    call fat12_list_files
+    jc .filesystem_error
+    mov dh, 20
+    mov dl, 3
+    mov bl, 14
+    mov si, select_file_message
+    call print_at
+    ret
+.run_named:
+    mov si, input_buffer + 4
+    call fat12_parse_filename
+    jc .run_bad_name
     mov si, run_start_message
     call show_message
     call hp_load_program
@@ -221,10 +232,23 @@ shell_execute:
     mov si, run_done_message
     call show_message
     ret
+.run_bad_name:
+    mov si, run_usage_message
+    call show_message
+    ret
 .run_failed:
     mov si, run_error_message
     call show_message
     ret
+.filesystem_error:
+    mov si, filesystem_error_message
+    call show_message
+    ret
+.reboot:
+    mov si, reboot_message
+    call show_message
+    int 0x19
+    jmp .reboot
 .halt:
     mov si, halted_message
     call show_message
@@ -316,6 +340,25 @@ string_equals:
     or ax, ax
     ret
 
+; ZF=1 when DS:SI begins with the NUL-terminated string at DS:DI.
+string_starts_with:
+.compare:
+    mov al, [di]
+    test al, al
+    jz .match
+    cmp al, [si]
+    jne .not_match
+    inc si
+    inc di
+    jmp .compare
+.match:
+    xor ax, ax
+    ret
+.not_match:
+    mov ax, 1
+    or ax, ax
+    ret
+
 prompt_text db "HPOS> ", 0
 cmd_help db "HELP", 0
 cmd_about db "ABOUT", 0
@@ -324,13 +367,15 @@ cmd_ticks db "TICKS", 0
 cmd_time db "TIME", 0
 cmd_clear db "CLS", 0
 cmd_color db "COLOR", 0
+cmd_dir db "DIR", 0
 cmd_run db "RUN", 0
+cmd_run_prefix db "RUN ", 0
 cmd_reboot db "REBOOT", 0
 cmd_halt db "HALT", 0
-help_line_one db "COMMANDS: HELP ABOUT MEM TICKS", 0
-help_line_two db "TIME CLS COLOR RUN REBOOT HALT", 0
-about_line_one db "HOLYPYTHON OS v0.6-dev", 0
-about_line_two db "VGA DIRECT / PIT 100HZ / PS2 IRQ1", 0
+help_line_one db "COMMANDS: HELP ABOUT MEM TICKS TIME", 0
+help_line_two db "CLS COLOR DIR RUN NAME.HPX REBOOT HALT", 0
+about_line_one db "HOLYPYTHON OS v0.7-dev", 0
+about_line_two db "FAT12 / VGA DIRECT / PIT / PS2 IRQ1", 0
 memory_line db "CONVENTIONAL MEMORY:", 0
 memory_unit db "KB AVAILABLE", 0
 ticks_line db "PIT TICKS (100 HZ):", 0
@@ -338,9 +383,12 @@ time_line db "UPTIME SECONDS:", 0
 cleared_message db "Screen cleared.", 0
 color_message db "Accent color changed.", 0
 reboot_message db "Rebooting...", 0
-run_start_message db "Loading PROGRAM.HPX from floppy...", 0
+run_start_message db "Loading HPX from FAT12...", 0
 run_done_message db "Program returned to shell.", 0
-run_error_message db "PROGRAM.HPX missing or invalid.", 0
+run_error_message db "HPX file missing or invalid.", 0
+run_usage_message db "USE: RUN NAME OR RUN NAME.HPX", 0
+select_file_message db "RUN NAME OR RUN NAME.HPX", 0
+filesystem_error_message db "FAT12 READ ERROR.", 0
 halted_message db "CPU halted.", 0
 empty_message db "Type HELP to list commands.", 0
 unknown_message db "Unknown command. Type HELP.", 0

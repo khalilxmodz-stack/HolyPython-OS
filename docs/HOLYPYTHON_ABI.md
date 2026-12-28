@@ -1,4 +1,4 @@
-# HolyPython Kernel API ABI — v0.6
+# HolyPython Kernel API ABI — v0.7
 
 HolyPython programs are loaded into the kernel's 16-bit Real Mode segment at offset 0x8000. Program code and data therefore share the kernel's DS/CS segment. The stack remains the kernel stack at SS:SP near 1000:FFFE.
 
@@ -52,4 +52,4 @@ The executable file starts with an 8-byte little-endian header:
 | 4 | 2 | Entry offset relative to load origin |
 | 6 | 2 | Code size in bytes |
 
-The v0.6 floppy image stores this header in LBA 128, and the code payload from LBA 129. Code loads at CS:8000, where CS is the kernel segment. The current boot image offers one fixed executable slot, not FAT12.
+The FAT12 root directory stores one entry per HPX file. The loader follows the entry's FAT12 cluster chain and reads the complete file to CS:7FF8. This places the HPX0 header at CS:7FF8 and the assembled code at CS:8000. A 0x6000-byte maximum file size keeps the final sector below the reserved stack. Multiple 8.3-named HPX files can exist in the root directory.

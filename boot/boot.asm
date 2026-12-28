@@ -1,13 +1,35 @@
 BITS 16
 ORG 0x7C00
 
+jmp short start
+nop
+oem_name db "HOLYPYTH"
+bpb_bytes_per_sector dw 512
+bpb_sectors_per_cluster db 1
+bpb_reserved_sectors dw 64
+bpb_fat_count db 2
+bpb_root_entries dw 224
+bpb_total_sectors dw 2880
+bpb_media db 0xF0
+bpb_sectors_per_fat dw 9
+bpb_sectors_per_track dw 18
+bpb_heads dw 2
+bpb_hidden_sectors dd 0
+bpb_large_sectors dd 0
+bpb_drive_number db 0
+bpb_reserved db 0
+bpb_extended_signature db 0x29
+bpb_volume_id dd 0x48504F53
+bpb_volume_label db "HOLYPYTHON "
+bpb_fs_type db "FAT12   "
+
 %ifndef KERNEL_SECTORS
     %define KERNEL_SECTORS 1
 %endif
 
-; Keep 8 KiB of initial stack headroom in the 64 KiB kernel segment.
-%if KERNEL_SECTORS < 1 || KERNEL_SECTORS > 112
-    %error "KERNEL_SECTORS must be between 1 and 112"
+; LBAs 1..63 are reserved for the kernel; FAT12 begins at LBA 64.
+%if KERNEL_SECTORS < 1 || KERNEL_SECTORS > 63
+    %error "KERNEL_SECTORS must be between 1 and 63 (FAT12 reserved area)"
 %endif
 
 start:
@@ -21,11 +43,11 @@ start:
     sti
 
     mov [boot_drive], dl
-    mov [0x0500], dl       ; retained for the kernel disk-program loader
+    mov [0x0500], dl
     mov si, boot_message
     call print_string
 
-    ; Load the kernel at 1000:0000 using 1.44 MB floppy CHS geometry.
+    ; Load the kernel from the reserved area, beginning at floppy LBA 1.
     mov ax, 0x1000
     mov es, ax
     xor bx, bx
@@ -52,7 +74,6 @@ start:
     pop bx
     jnc .sector_ready
 
-    ; Reset the selected drive before retrying a failed sector read.
     push ax
     push bx
     push dx
@@ -64,7 +85,6 @@ start:
     pop dx
     pop bx
     pop ax
-
     dec byte [read_retries]
     jnz .retry_read
     jmp disk_error
@@ -76,8 +96,6 @@ start:
     add ax, 0x1000
     mov es, ax
 .no_segment_wrap:
-
-    ; Advance through the standard 18-sector, 2-head floppy geometry.
     inc byte [current_sector]
     cmp byte [current_sector], 19
     jb .next_sector
@@ -86,7 +104,6 @@ start:
     cmp byte [current_head], 0
     jne .next_sector
     inc byte [current_cylinder]
-
 .next_sector:
     pop cx
     loop .load_kernel
@@ -118,9 +135,8 @@ current_sector db 0
 current_head db 0
 current_cylinder db 0
 read_retries db 0
-
-boot_message db 13, 10, "HolyPython OS bootloader", 13, 10, 0
-disk_error_message db 13, 10, "Disk read failed after 3 attempts.", 13, 10, 0
+boot_message db 13, 10, "HolyPython OS FAT12 boot", 13, 10, 0
+disk_error_message db 13, 10, "Kernel disk read failed.", 13, 10, 0
 
 TIMES 510 - ($ - $$) db 0
 DW 0xAA55

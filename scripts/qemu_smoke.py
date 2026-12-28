@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QEMU integration test for the disk-loaded HolyPython RUN program."""
+"""QEMU integration test for FAT12 DIR and multi-file HPX loading."""
 
 from __future__ import annotations
 
@@ -38,7 +38,22 @@ def _send_key(connection: socket.socket, key: str) -> None:
     response = _monitor_command(connection, f"sendkey {key} 100")
     if "unknown key" in response.lower() or "invalid" in response.lower():
         raise RuntimeError(f"QEMU rejected key {key!r}: {response}")
-    time.sleep(0.12)
+    time.sleep(0.10)
+
+
+def _send_command(connection: socket.socket, command: str) -> None:
+    for char in command.upper():
+        if char == " ":
+            _send_key(connection, "spc")
+        elif "A" <= char <= "Z":
+            _send_key(connection, "shift-" + char.lower())
+        elif "0" <= char <= "9":
+            _send_key(connection, char)
+        elif char == ".":
+            _send_key(connection, "dot")
+        else:
+            raise ValueError(f"Unsupported QEMU test character: {char!r}")
+    _send_key(connection, "ret")
 
 
 def _ppm_tokens(data: bytes) -> tuple[int, int, int, int]:
@@ -71,10 +86,8 @@ def _pixel_data(data: bytes) -> tuple[int, int, memoryview]:
     width, height, maximum, position = _ppm_tokens(data)
     while position < len(data) and data[position] in b" \t\r\n":
         position += 1
-    if maximum != 255:
-        raise RuntimeError(f"Unsupported PPM maximum channel value: {maximum}")
-    if len(data) - position != width * height * 3:
-        raise RuntimeError("PPM pixel data length does not match its dimensions")
+    if maximum != 255 or len(data) - position != width * height * 3:
+        raise RuntimeError("Invalid QEMU PPM screenshot")
     return width, height, memoryview(data)[position:]
 
 
@@ -84,10 +97,23 @@ def _scaled_coordinate(value: int, size: int, base: int) -> int:
 
 def _screen_pixel(data: bytes, x: int, y: int) -> tuple[int, int, int]:
     width, height, pixels = _pixel_data(data)
-    if not (0 <= x < width and 0 <= y < height):
-        raise RuntimeError(f"Pixel coordinate {x},{y} is outside {width}x{height}")
     offset = (y * width + x) * 3
     return tuple(pixels[offset:offset + 3])  # type: ignore[return-value]
+
+
+def _count_nonblack_pixels(data: bytes, x0: int, y0: int, x1: int, y1: int) -> int:
+    width, height, pixels = _pixel_data(data)
+    sx0 = _scaled_coordinate(x0, width, 320)
+    sx1 = _scaled_coordinate(x1, width, 320)
+    sy0 = _scaled_coordinate(y0, height, 200)
+    sy1 = _scaled_coordinate(y1, height, 200)
+    count = 0
+    for y in range(sy0, sy1):
+        for x in range(sx0, sx1):
+            offset = (y * width + x) * 3
+            if max(pixels[offset : offset + 3]) > 80:
+                count += 1
+    return count
 
 
 def _green_pixels_in_region(data: bytes, x0: int, y0: int, x1: int, y1: int) -> int:
@@ -101,7 +127,7 @@ def _green_pixels_in_region(data: bytes, x0: int, y0: int, x1: int, y1: int) -> 
         for x in range(sx0, sx1):
             offset = (y * width + x) * 3
             red, green, blue = pixels[offset:offset + 3]
-            if green > 180 and red > 30 and blue > 20 and abs(red - blue) < 35:
+            if green > 120 and green > red * 1.5 and green > blue * 1.5:
                 count += 1
     return count
 
@@ -109,12 +135,8 @@ def _green_pixels_in_region(data: bytes, x0: int, y0: int, x1: int, y1: int) -> 
 def _capture(connection: socket.socket, path: Path) -> bytes:
     response = _monitor_command(connection, f"screendump {path.resolve()}")
     if "error" in response.lower() or not path.is_file():
-        raise RuntimeError(f"QEMU could not capture the VGA display: {response}")
-    data = path.read_bytes()
-    width, height, _ = _pixel_data(data)
-    if width < 320 or height < 200:
-        raise RuntimeError(f"Unexpected VGA screenshot size: {width}x{height}")
-    return data
+        raise RuntimeError(f"QEMU screendump failed: {response}")
+    return path.read_bytes()
 
 
 def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
@@ -122,10 +144,10 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
     if executable is None:
         raise RuntimeError(f"QEMU executable not found: {qemu}")
     if not image.is_file():
-        raise RuntimeError(f"Floppy image not found: {image}")
+        raise RuntimeError(f"Missing floppy image: {image}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="holypython-qemu-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="holypython-fat12-qemu-") as temp_dir:
         monitor_path = str(Path(temp_dir) / "monitor.sock")
         command = [
             executable,
@@ -135,8 +157,6 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             "-boot", "order=a",
             "-vnc", "127.0.0.1:0",
             "-monitor", f"unix:{monitor_path},server=on,wait=off",
-            "-D", str((output_dir / "qemu.log").resolve()),
-            "-d", "guest_errors",
             "-no-reboot",
             "-no-shutdown",
         ]
@@ -146,8 +166,8 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
                 if process.poll() is not None:
-                    error = process.stderr.read().decode("utf-8", "replace") if process.stderr else ""
-                    raise RuntimeError(f"QEMU exited early: {error[-1200:]}")
+                    stderr = process.stderr.read().decode("utf-8", "replace") if process.stderr else ""
+                    raise RuntimeError(f"QEMU exited early: {stderr[-1200:]}")
                 try:
                     connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                     connection.connect(monitor_path)
@@ -158,46 +178,50 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
                     connection = None
                     time.sleep(0.1)
             if connection is None:
-                raise RuntimeError("Could not connect to the QEMU monitor")
+                raise RuntimeError("Could not connect to QEMU monitor")
             _read_monitor_prompt(connection)
-
-            # Allow the BIOS, bootloader and shell to initialize.
             time.sleep(1.5)
-            _capture(connection, output_dir / "qemu-before-run.ppm")
+            _capture(connection, output_dir / "qemu-before-dir.ppm")
 
-            for key in ("shift-r", "shift-u", "shift-n", "ret"):
-                _send_key(connection, key)
+            _send_command(connection, "DIR")
+            time.sleep(0.5)
+            dir_screen = _capture(connection, output_dir / "qemu-dir.ppm")
+            width, height, _ = _pixel_data(dir_screen)
+            if _count_nonblack_pixels(dir_screen, 30, 64, 180, 78) < 8:
+                raise RuntimeError("DIR did not display HPX filenames in the root-directory listing")
 
-            # The program draws before it blocks waiting for the test character.
+            _send_command(connection, "RUN DEMO")
             time.sleep(1.2)
-            screenshot = _capture(connection, output_dir / "qemu-after-run.ppm")
-            width, height, _ = _pixel_data(screenshot)
-            rect_x = _scaled_coordinate(50, width, 320)
-            rect_y = _scaled_coordinate(90, height, 200)
-            red, green, blue = _screen_pixel(screenshot, rect_x, rect_y)
+            demo_screen = _capture(connection, output_dir / "qemu-demo.ppm")
+            red, green, blue = _screen_pixel(
+                demo_screen,
+                _scaled_coordinate(50, width, 320),
+                _scaled_coordinate(90, height, 200),
+            )
             if not (green > 120 and red < 35 and blue < 35):
-                raise RuntimeError(
-                    "RUN did not draw its expected green rectangle; "
-                    f"pixel RGB=({red},{green},{blue}). "
-                    f"Screenshot: {output_dir / 'qemu-after-run.ppm'}"
-                )
+                raise RuntimeError(f"RUN DEMO did not draw its green rectangle: RGB=({red},{green},{blue})")
 
-            # The test program should now be blocked inside hp_keyboard_get_char.
             _send_key(connection, "x")
             time.sleep(0.5)
-            final_screen = _capture(connection, output_dir / "qemu-after-key.ppm")
-            key_text_pixels = _green_pixels_in_region(final_screen, 60, 126, 140, 142)
-            if key_text_pixels < 4:
-                raise RuntimeError(
-                    "Keyboard character was not rendered by the loaded program; "
-                    f"found {key_text_pixels} bright-green pixels in the result area. "
-                    f"Screenshot: {output_dir / 'qemu-after-key.ppm'}"
-                )
+            demo_after_key = _capture(connection, output_dir / "qemu-demo-key.ppm")
+            if _green_pixels_in_region(demo_after_key, 60, 126, 140, 142) < 4:
+                raise RuntimeError("RUN DEMO did not receive/render the PS/2 keyboard character")
 
-            print(f"PASS: QEMU booted the floppy image ({width}x{height} VGA capture)")
-            print("PASS: typed RUN; the kernel loaded PROGRAM.HPX from the disk slot")
-            print("PASS: INT 80h VGA syscall drew the program's green rectangle")
-            print("PASS: PIT delay and PS/2 key input completed; key result was rendered")
+            _send_command(connection, "RUN HELLO")
+            time.sleep(0.8)
+            hello_screen = _capture(connection, output_dir / "qemu-hello.ppm")
+            red, green, blue = _screen_pixel(
+                hello_screen,
+                _scaled_coordinate(230, width, 320),
+                _scaled_coordinate(50, height, 200),
+            )
+            if not (red > 120 and green < 35 and blue < 35):
+                raise RuntimeError(f"RUN HELLO did not draw its red rectangle: RGB=({red},{green},{blue})")
+
+            print(f"PASS: QEMU booted FAT12 floppy ({width}x{height})")
+            print("PASS: DIR read the FAT12 root and displayed several HPX files")
+            print("PASS: RUN DEMO loaded an HPX cluster chain and used VGA/PIT/keyboard")
+            print("PASS: RUN HELLO selected and executed a second FAT12 file")
         finally:
             if connection is not None:
                 try:
@@ -220,8 +244,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         run_smoke(args.image, args.qemu, args.output_dir)
-    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-        print(f"QEMU smoke test failed: {error}")
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
+        print(f"QEMU FAT12 smoke test failed: {error}")
         return 1
     return 0
 

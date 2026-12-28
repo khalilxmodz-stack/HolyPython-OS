@@ -103,17 +103,33 @@ DI contains the API number. All other documented API arguments remain in their d
 
 The table and register calling convention are documented in docs/HOLYPYTHON_ABI.md.
 
-## 7. Disk executable format and loader
+## 7. FAT12 disk storage and HPX loader
 
-The build compiles programs/demo.hp to build/PROGRAM.HPX, then places it in a reserved region of the boot floppy. This is a fixed single-file slot, not a filesystem:
+The 1.44 MiB boot floppy contains a real FAT12 volume with a custom reserved kernel area:
 
-- LBA 128, CHS 3/1/3: 8-byte HPX0 header.
-- LBA 129 onward, CHS 3/1/4 onward: flat code bytes.
-- Loader destination: CS:8000, with CS equal to the kernel segment.
-- Maximum payload: 0x6000 bytes. The upper 8 KiB of the 64 KiB segment stays reserved for the stack.
-- RUN reads and validates the header, reads the payload sector-by-sector with BIOS INT 13h retries, then calls the near entry point.
+- LBA 0: boot sector and FAT12 BPB.
+- LBAs 1–63: reserved for the kernel.
+- FAT #1: LBA 64–72.
+- FAT #2: LBA 73–81.
+- Root directory: LBA 82–95, 224 short entries.
+- Data area: LBA 96 onward, 2,784 one-sector clusters.
 
-Because code and kernel share the same segment, program data labels use the fixed ORG address and kernel APIs can safely access program strings through DS:SI. A future FAT12 implementation will replace the reserved slot and allow multiple named .HPX files.
+The compiler emits standalone HPX0 files. The image builder installs every programs/*.hp build output as an 8.3 .HPX directory entry and allocates the necessary FAT12 cluster chain in both FAT copies.
+
+Shell commands:
+
+    DIR
+    RUN
+    RUN DEMO
+    RUN DEMO.HPX
+
+DIR displays up to ten HPX files from the root directory. RUN without a name displays the list and selection syntax. RUN NAME accepts either the basename or its explicit .HPX extension. Names are case-insensitive and limited to FAT 8.3 characters.
+
+The FAT12 driver caches FAT #1 at physical 0000:0600 and the root directory at 0000:1800. It locates the matching 11-byte short name, reads its first cluster and follows the packed 12-bit FAT chain. One sector is read per cluster using BIOS INT 13h. File size in the directory determines the number of sectors loaded.
+
+The full HPX file is loaded at CS:7FF8. This places the 8-byte HPX0 header at 7FF8 and the code at 8000, matching the compiler ORG address. The maximum file is 6000h bytes (5FF8h code bytes), leaving E000h–FFFFh for the stack and headroom.
+
+The initial implementation is read-only and root-directory-only. Subdirectories, long filenames, file creation/deletion and write support are not yet implemented.
 
 ## 8. Current limitations
 
@@ -121,6 +137,6 @@ Because code and kernel share the same segment, program data labels use the fixe
 - NASM performs final machine-code encoding.
 - Register-based calc supports one binary operation per statement; more complex variable expressions need explicit intermediate calc statements.
 - No signed comparisons, break/continue, macro system or full NASM syntax.
-- The boot disk contains one HPX executable slot, not FAT12 directory/file support.
-- HPX programs execute in the kernel's Real Mode segment with no memory protection; a faulty program can corrupt the kernel. The automated QEMU test verifies RUN, VGA, PIT and keyboard API interaction.
+- FAT12 currently supports short 8.3 HPX files in the root directory only; no subdirectories, long filenames or write operations yet.
+- HPX programs execute in the kernel's Real Mode segment with no memory protection; a faulty program can corrupt the kernel. The QEMU integration test checks DIR, loads DEMO, tests VGA/PIT/keyboard and then runs HELLO through a second FAT12 cluster chain.
 - Boot disk access still uses BIOS services by design.

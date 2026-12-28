@@ -8,6 +8,7 @@ jmp kernel_start
 %include "kernel/timer.asm"
 %include "kernel/keyboard.asm"
 %include "kernel/shell.asm"
+%include "kernel/fat12.asm"
 %include "kernel/loader.asm"
 %include "kernel/syscall.asm"
 
@@ -148,7 +149,7 @@ draw_screen:
     ret
 
 title_text db "HOLYPYTHON OS", 0
-version_text db "v0.6-dev", 0
+version_text db "v0.7-dev", 0
 welcome_text db "WELCOME TO HOLYPYTHON OS", 0
 boot_status_text db "BOOT STATUS : OK", 0
 cpu_mode_text db "CPU MODE    : 16-BIT X86 REAL MODE", 0

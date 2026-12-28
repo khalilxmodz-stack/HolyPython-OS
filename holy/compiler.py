@@ -18,7 +18,7 @@ from .parser import DATA_TYPES, GPR16, HolyPythonParseError, Program, Statement,
 HPX_MAGIC = b"HPX0"
 HPX_HEADER = struct.Struct("<4sHH")
 HPX_LOAD_ORIGIN = 0x8000
-HPX_MAX_CODE_SIZE = 0x6000
+HPX_MAX_CODE_SIZE = 0x5FF8
 
 SYSCALL_IDS = {
     "hp_vga_set_mode": 1,
