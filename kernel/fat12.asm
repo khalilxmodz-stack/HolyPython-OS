@@ -183,25 +183,38 @@ fat12_parse_filename:
     jmp .check_extension
 .read_extension:
     mov di, hp_filename + 8
-    mov cx, 3
-.parse_extension:
     lodsb
-    test al, al
-    jz .bad
     call fat12_uppercase
-    call fat12_validate_name_char
-    jc .bad
+    cmp al, 'H'
+    jne .bad
     stosb
-    loop .parse_extension
+    lodsb
+    call fat12_uppercase
+    cmp al, 'P'
+    jne .bad
+    stosb
+    cmp byte [si], 0
+    je .short_extension
+    lodsb
+    call fat12_uppercase
+    cmp al, 'X'
+    jne .bad
+    stosb
     cmp byte [si], 0
     jne .bad
+    jmp .check_extension
+.short_extension:
+    mov byte [hp_filename + 10], ' '
 .check_extension:
     cmp byte [hp_filename + 8], 'H'
     jne .bad
     cmp byte [hp_filename + 9], 'P'
     jne .bad
     cmp byte [hp_filename + 10], 'X'
+    je .extension_ok
+    cmp byte [hp_filename + 10], ' '
     jne .bad
+.extension_ok:
     mov byte [fat12_parse_ok], 1
     jmp .restore
 .bad:
@@ -333,7 +346,10 @@ fat12_entry_is_hpx:
     cmp byte [es:di + 9], 'P'
     jne .no
     cmp byte [es:di + 10], 'X'
+    je .yes
+    cmp byte [es:di + 10], ' '
     jne .no
+.yes:
     mov al, 1
     ret
 .no:

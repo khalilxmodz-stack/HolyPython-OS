@@ -30,6 +30,12 @@ hp_load_program:
 
     call fat12_find_file
     jc .load_failed
+    cmp byte [hp_filename + 8], 'H'
+    jne .load_failed
+    cmp byte [hp_filename + 9], 'P'
+    jne .load_failed
+    cmp byte [hp_filename + 10], 'X'
+    jne .load_failed
     mov ax, [hp_file_size]
     cmp ax, 9
     jb .load_failed

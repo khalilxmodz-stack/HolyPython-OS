@@ -44,13 +44,19 @@
 - [x] RUN NAME / RUN NAME.HPX selects a disk program
 - [x] QEMU end-to-end test with multiple files and a multi-cluster HPX file
 
-## v0.8 — Language and runtime
-- [ ] Arithmetic expressions with more than one register operator
-- [ ] Signed comparisons and break/continue
+## v0.8 — Writable storage and resident source editor
+- [x] FAT12 create and overwrite with free-cluster allocation
+- [x] FAT12 copy to an independent cluster chain
+- [x] FAT12 delete with cluster-chain release
+- [x] Keep FAT1/FAT2 mirrored and root directory persisted
+- [x] Resident .HP editor with cursor editing and Ctrl+S save
+- [ ] Native self-hosted HolyPython compiler (.HP to .HPX)
 - [ ] FAT12 subdirectories and long filenames
-- [ ] FAT12 create/write/delete support
 - [ ] Program memory map and safer return/unload path
+- [ ] Arithmetic expressions with multiple register operators
+- [ ] Signed comparisons and break/continue
 
 ## v1.0 — Integrated environment
-- [ ] Native editor and syntax highlighting
+- [ ] Native compiler parity with the host HolyPython compiler
+- [ ] Syntax highlighting and project/file browser
 - [ ] Expanded device drivers and toolchain

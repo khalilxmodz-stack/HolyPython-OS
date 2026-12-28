@@ -104,6 +104,22 @@ shell_execute:
     call string_starts_with
     jz .run_named
     mov si, input_buffer
+    mov di, cmd_create_prefix
+    call string_starts_with
+    jz .create
+    mov si, input_buffer
+    mov di, cmd_edit_prefix
+    call string_starts_with
+    jz .edit
+    mov si, input_buffer
+    mov di, cmd_copy_prefix
+    call string_starts_with
+    jz .copy
+    mov si, input_buffer
+    mov di, cmd_delete_prefix
+    call string_starts_with
+    jz .delete
+    mov si, input_buffer
     mov di, cmd_reboot
     call string_equals
     jz .reboot
@@ -244,6 +260,101 @@ shell_execute:
     mov si, filesystem_error_message
     call show_message
     ret
+.create:
+    call fat12_parse_filename
+    jc .file_usage
+    call fat12_find_target
+    jc .file_failed
+    cmp byte [fat12_target_exists], 1
+    je .file_exists
+    mov word [fat12_work_size], 0
+    call fat12_store_work_file
+    jc .file_failed
+    mov si, file_created_message
+    call show_message
+    ret
+.edit:
+    call fat12_parse_filename
+    jc .file_usage
+    cmp byte [hp_filename + 10], ' '
+    jne .file_usage
+    call fat12_find_target
+    jc .file_failed
+    cmp byte [fat12_target_exists], 1
+    jne .edit_empty
+    call fat12_load_work_file
+    jc .file_failed
+    jmp .edit_start
+.edit_empty:
+    mov word [fat12_work_size], 0
+    mov ax, HP_WORK_SEG
+    mov es, ax
+    mov byte [es:0], 0
+.edit_start:
+    mov byte [hp_editor_saved], 0
+    call hp_editor_run
+    jc .file_too_large
+    mov si, editor_exit_message
+    call show_message
+    ret
+.copy:
+    mov di, si
+.copy_find_space:
+    cmp byte [di], 0
+    je .file_usage
+    cmp byte [di], ' '
+    je .copy_split
+    inc di
+    jmp .copy_find_space
+.copy_split:
+    mov byte [di], 0
+    inc di
+    mov [copy_destination_pointer], di
+    mov si, input_buffer + 5
+    call fat12_parse_filename
+    jc .file_usage
+    call fat12_find_target
+    jc .file_failed
+    cmp byte [fat12_target_exists], 1
+    jne .copy_missing
+    call fat12_load_work_file
+    jc .file_failed
+    mov si, [copy_destination_pointer]
+    call fat12_parse_filename
+    jc .file_usage
+    call fat12_store_work_file
+    jc .file_failed
+    mov si, file_copied_message
+    call show_message
+    ret
+.copy_missing:
+    mov si, file_missing_message
+    call show_message
+    ret
+.delete:
+    call fat12_parse_filename
+    jc .file_usage
+    call fat12_delete_target
+    jc .file_failed
+    mov si, file_deleted_message
+    call show_message
+    ret
+.file_usage:
+    mov si, file_usage_message
+    call show_message
+    ret
+.file_exists:
+    mov si, file_exists_message
+    call show_message
+    ret
+.file_too_large:
+    mov si, editor_size_message
+    call show_message
+    ret
+.file_failed:
+    mov si, file_failed_message
+    call show_message
+    ret
 .reboot:
     mov si, reboot_message
     call show_message
@@ -370,12 +481,16 @@ cmd_color db "COLOR", 0
 cmd_dir db "DIR", 0
 cmd_run db "RUN", 0
 cmd_run_prefix db "RUN ", 0
+cmd_create_prefix db "CREATE ", 0
+cmd_edit_prefix db "EDIT ", 0
+cmd_copy_prefix db "COPY ", 0
+cmd_delete_prefix db "DEL ", 0
 cmd_reboot db "REBOOT", 0
 cmd_halt db "HALT", 0
-help_line_one db "COMMANDS: HELP ABOUT MEM TICKS TIME", 0
-help_line_two db "CLS COLOR DIR RUN NAME.HPX REBOOT HALT", 0
-about_line_one db "HOLYPYTHON OS v0.7-dev", 0
-about_line_two db "FAT12 / VGA DIRECT / PIT / PS2 IRQ1", 0
+help_line_one db "HELP DIR RUN CREATE EDIT COPY DEL", 0
+help_line_two db "EDIT NAME.HP / COPY A.HP B.HP / REBOOT", 0
+about_line_one db "HOLYPYTHON OS v0.8-dev", 0
+about_line_two db "WRITABLE FAT12 / SOURCE EDITOR / VGA", 0
 memory_line db "CONVENTIONAL MEMORY:", 0
 memory_unit db "KB AVAILABLE", 0
 ticks_line db "PIT TICKS (100 HZ):", 0
@@ -388,7 +503,17 @@ run_done_message db "Program returned to shell.", 0
 run_error_message db "HPX file missing or invalid.", 0
 run_usage_message db "USE: RUN NAME OR RUN NAME.HPX", 0
 select_file_message db "RUN NAME OR RUN NAME.HPX", 0
-filesystem_error_message db "FAT12 READ ERROR.", 0
+filesystem_error_message db "FAT12 DISK ERROR.", 0
+file_created_message db "EMPTY FILE CREATED.", 0
+file_copied_message db "FILE COPIED.", 0
+file_deleted_message db "FILE DELETED.", 0
+file_missing_message db "SOURCE FILE NOT FOUND.", 0
+file_exists_message db "FILE ALREADY EXISTS.", 0
+file_failed_message db "FILE OPERATION FAILED / DISK FULL.", 0
+file_usage_message db "CREATE/EDIT/DEL NAME.HP; COPY A.HP B.HP", 0
+editor_exit_message db "EDITOR CLOSED. CTRL+S SAVES CHANGES.", 0
+editor_size_message db "EDITOR LIMIT: 6144 BYTES.", 0
+copy_destination_pointer dw 0
 halted_message db "CPU halted.", 0
 empty_message db "Type HELP to list commands.", 0
 unknown_message db "Unknown command. Type HELP.", 0

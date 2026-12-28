@@ -34,11 +34,11 @@ jobs:
           make all
           make check
 
-      - name: Upload bootable images, compiler outputs and QEMU diagnostics
+      - name: Upload bootable images, source programs, compiler outputs and QEMU diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HolyPython-OS-v0.7-dev
+          name: HolyPython-OS-v0.8-dev
           path: |
             build/HolyPythonOS.iso
             build/HolyPythonOS.img

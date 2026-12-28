@@ -2,7 +2,7 @@
 
 Think Low. Code Native. Run on Metal.
 
-HolyPython OS is an experimental 16-bit x86 Real Mode operating system. v0.7 adds a genuine FAT12 filesystem to the 1.44 MiB floppy image. Multiple standalone HPX programs are installed into the root directory. Use DIR to list them and RUN NAME or RUN NAME.HPX to execute a selected file.
+HolyPython OS is an experimental 16-bit x86 Real Mode operating system. v0.8 adds writable FAT12 file management and an in-kernel HolyPython source editor to the 1.44 MiB floppy image. Multiple standalone HPX programs are installed into the root directory. Use DIR to list them and RUN NAME or RUN NAME.HPX to execute a selected file.
 
 ## Current status
 
@@ -16,7 +16,9 @@ HolyPython OS is an experimental 16-bit x86 Real Mode operating system. v0.7 add
 - Standard 1.44 MiB FAT12 BPB, two FAT copies, root directory and data clusters.
 - FAT12 root-directory lookup, packed 12-bit cluster-chain traversal and BIOS sector reads.
 - Multiple HPX files compiled from programs/*.hp and installed into FAT12.
-- Shell commands DIR, RUN NAME and RUN NAME.HPX.
+- Shell commands DIR, RUN NAME, CREATE, EDIT, COPY and DEL.
+- FAT12 file creation, replacement, copy and deletion with both FAT copies updated.
+- Resident .HP source editor with insertion, backspace, delete, left/right, Home/End and Ctrl+S saving.
 - Kernel APIs exposed through software interrupt INT 80h.
 - Automated FAT12, compiler, image-layout and end-to-end QEMU tests in GitHub Actions.
 
@@ -27,6 +29,10 @@ HolyPython OS is an experimental 16-bit x86 Real Mode operating system. v0.7 add
     RUN
     RUN DEMO
     RUN DEMO.HPX
+    CREATE HELLO.HP
+    EDIT HELLO.HP
+    COPY HELLO.HP BACKUP.HP
+    DEL BACKUP.HP
     MEM
     TICKS
     TIME
@@ -35,7 +41,7 @@ HolyPython OS is an experimental 16-bit x86 Real Mode operating system. v0.7 add
     REBOOT
     HALT
 
-DIR lists up to ten .HPX files in the FAT12 root directory. RUN displays the file list and selection syntax. RUN NAME is equivalent to RUN NAME.HPX; short 8.3 names are case-insensitive. The root directory supports up to 224 entries. The current shell renders the first ten HPX entries and reports when more exist.
+DIR lists .HP source and .HPX executable files from the FAT12 root. RUN NAME still defaults to NAME.HPX, preserving v0.7 behavior. CREATE NAME.HP creates an empty source file; EDIT NAME.HP opens or creates it in the resident editor. Ctrl+S saves to disk and Escape returns to the shell. COPY SOURCE.HP DEST.HP creates an independent copy; DEL NAME.HP removes the directory entry and frees its cluster chain. Names use short FAT 8.3 syntax and are case-insensitive. The root supports 224 entries.
 
 ## HolyPython compiler
 
@@ -63,7 +69,7 @@ BPB values: 512 bytes/sector, 1 sector/cluster, 64 reserved sectors, 2 FATs, 224
 
 The kernel caches FAT #1 at physical 0000:0600 and the root directory at 0000:1800. It resolves the 8.3 filename, reads the first cluster, validates the HPX0 header, then follows FAT12 cluster entries until enough file sectors have been loaded. Programs execute at 1000:8000 in the kernel's Real Mode segment through the INT 80h API.
 
-This is a real FAT12 directory and cluster allocation layout. The first implementation intentionally supports the root directory only: no subdirectories, long filenames, file creation/deletion or write support. BIOS INT 13h performs the sector reads.
+This is a real writable FAT12 directory and cluster allocation layout. Runtime writes update both FAT copies and the root directory. The resident editor currently accepts .HP files up to 6144 bytes. File operations support .HP and .HPX short names in the root directory; subdirectories and long filenames are not implemented. BIOS INT 13h performs sector reads and writes.
 
 ## Build and test
 
@@ -88,7 +94,7 @@ Outputs:
 
 The boot sector contains the FAT12 BPB. It loads the kernel only from reserved sectors 1–63; FAT data begins at LBA 64. The kernel uses BIOS INT 13h for FAT/root/data reads. VGA rendering is direct hardware/framebuffer I/O, the keyboard driver owns IRQ1/INT 09h, and the PIT driver owns IRQ0/INT 08h.
 
-The system is still a single-kernel Real Mode experiment without protected-mode isolation, paging or user mode. FAT12 currently supports read-only root-directory 8.3 HPX files only. Programs execute in the kernel's memory segment without memory protection and can corrupt the kernel if faulty. The compiler is host-side Python plus NASM; it is not self-hosted.
+The system is still a single-kernel Real Mode experiment without protected-mode isolation, paging or user mode. Programs execute in the kernel's memory segment without memory protection and can corrupt the kernel if faulty. The editor and FAT12 file manager are resident, but compilation of .HP into .HPX still uses the host-side Python + NASM toolchain: the native self-hosted compiler is the next milestone, so v0.8 removes the external host requirement for creating and editing source files, not yet for producing machine code.
 
 ## License
 

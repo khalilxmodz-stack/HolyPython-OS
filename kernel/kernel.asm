@@ -9,6 +9,8 @@ jmp kernel_start
 %include "kernel/keyboard.asm"
 %include "kernel/shell.asm"
 %include "kernel/fat12.asm"
+%include "kernel/storage.asm"
+%include "kernel/editor.asm"
 %include "kernel/loader.asm"
 %include "kernel/syscall.asm"
 
@@ -149,13 +151,13 @@ draw_screen:
     ret
 
 title_text db "HOLYPYTHON OS", 0
-version_text db "v0.7-dev", 0
+version_text db "v0.8-dev", 0
 welcome_text db "WELCOME TO HOLYPYTHON OS", 0
 boot_status_text db "BOOT STATUS : OK", 0
 cpu_mode_text db "CPU MODE    : 16-BIT X86 REAL MODE", 0
 video_mode_text db "DISPLAY     : VGA MODE 13H (320x200)", 0
 palette_text db "PALETTE     : 16 SYSTEM COLORS", 0
 irq_text db "VGA DIRECT / PIT 100HZ / PS2 IRQ1", 0
-help_hint_text db "TYPE HELP AND PRESS ENTER", 0
+help_hint_text db "EDIT .HP SOURCE / CREATE COPY DELETE", 0
 footer_text db "REAL MODE / HOLYPYTHON OS", 0
 accent_color db 1
