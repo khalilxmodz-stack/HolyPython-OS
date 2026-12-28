@@ -591,6 +591,5 @@ fat12_chain_found dw 0
 fat12_chain_index dw 0
 fat12_free_cursor dw 0
 fat12_free_following dw 0
-fat12_io_segment dw 0
 fat12_chain times FAT12_MAX_CHAIN dw 0
 hp_write_retries db 0
