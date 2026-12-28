@@ -148,7 +148,21 @@ fat12_read_sectors:
     mov ax, [fat12_io_lba]
     mov bx, [fat12_io_offset]
     mov es, [fat12_io_segment]
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'L'
+    out dx, al
+    pop dx
+    pop ax
     call hp_disk_read_lba
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'M'
+    out dx, al
+    pop dx
+    pop ax
     jc .failure
     inc word [fat12_io_lba]
     add word [fat12_io_offset], 512

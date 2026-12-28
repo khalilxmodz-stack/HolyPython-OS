@@ -132,7 +132,22 @@ hp_disk_read_sector:
     push es
     mov ax, 0x0201
     mov dl, [hp_boot_drive]
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'P'
+    out dx, al
+    pop dx
+    pop ax
     int 0x13
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'Q'
+    out dx, al
+    pop dx
+    pop ax
+
     pop es
     pop ds
     pop dx
