@@ -6,7 +6,7 @@ HolyPython OS is an experimental 16-bit x86 Real Mode operating system. The v0.6
 
 ## Current status
 
-- 16-bit x86 Real Mode kernel with a 56 KiB kernel-size limit.
+- 16-bit x86 Real Mode kernel with a 32 KiB kernel-size limit.
 - Direct VGA Mode 13h register setup, 320×200 framebuffer and built-in 5×7 font.
 - PIT IRQ0 at approximately 100 Hz, tick/uptime reads and sleep API.
 - IRQ1 PS/2 keyboard ring buffer, ASCII/extended-key events and lock LEDs.
@@ -53,7 +53,7 @@ The HPX0 file has an 8-byte header: signature, entry offset and code size. Its c
 
 ## Disk loader and RUN
 
-The boot floppy has a reserved raw executable slot:
+The boot floppy has a reserved raw executable slot. The kernel is capped at 32 KiB because the program is loaded at offset 0x8000 in the same 64 KiB segment:
 
 - LBA 128 (CHS 3/1/3): HPX0 header.
 - LBA 129 onward (CHS 3/1/4 onward): executable code.

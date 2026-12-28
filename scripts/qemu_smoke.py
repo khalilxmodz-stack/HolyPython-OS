@@ -4,9 +4,7 @@
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
-import re
 import shutil
 import socket
 import subprocess
@@ -69,7 +67,7 @@ def _ppm_tokens(data: bytes) -> tuple[int, int, int, int]:
     return int(values[1]), int(values[2]), int(values[3]), position
 
 
-def _screen_pixel(data: bytes, x: int, y: int) -> tuple[int, int, int]:
+def _pixel_data(data: bytes) -> tuple[int, int, memoryview]:
     width, height, maximum, position = _ppm_tokens(data)
     while position < len(data) and data[position] in b" \t\r\n":
         position += 1
@@ -77,27 +75,27 @@ def _screen_pixel(data: bytes, x: int, y: int) -> tuple[int, int, int]:
         raise RuntimeError(f"Unsupported PPM maximum channel value: {maximum}")
     if len(data) - position != width * height * 3:
         raise RuntimeError("PPM pixel data length does not match its dimensions")
-    if not (0 <= x < width and 0 <= y < height):
-        raise RuntimeError(f"Pixel coordinate {x},{y} is outside {width}x{height}")
-    offset = position + (y * width + x) * 3
-    return tuple(data[offset:offset + 3])  # type: ignore[return-value]
+    return width, height, memoryview(data)[position:]
 
 
 def _scaled_coordinate(value: int, size: int, base: int) -> int:
     return min(size - 1, max(0, int((value + 0.5) * size / base)))
 
 
+def _screen_pixel(data: bytes, x: int, y: int) -> tuple[int, int, int]:
+    width, height, pixels = _pixel_data(data)
+    if not (0 <= x < width and 0 <= y < height):
+        raise RuntimeError(f"Pixel coordinate {x},{y} is outside {width}x{height}")
+    offset = (y * width + x) * 3
+    return tuple(pixels[offset:offset + 3])  # type: ignore[return-value]
+
+
 def _green_pixels_in_region(data: bytes, x0: int, y0: int, x1: int, y1: int) -> int:
-    width, height, maximum, position = _ppm_tokens(data)
-    while position < len(data) and data[position] in b" \t\r\n":
-        position += 1
-    if maximum != 255 or len(data) - position != width * height * 3:
-        raise RuntimeError("Invalid QEMU PPM screenshot")
+    width, height, pixels = _pixel_data(data)
     sx0 = _scaled_coordinate(x0, width, 320)
     sx1 = _scaled_coordinate(x1, width, 320)
     sy0 = _scaled_coordinate(y0, height, 200)
     sy1 = _scaled_coordinate(y1, height, 200)
-    pixels = memoryview(data)[position:]
     count = 0
     for y in range(sy0, sy1):
         for x in range(sx0, sx1):
@@ -108,16 +106,27 @@ def _green_pixels_in_region(data: bytes, x0: int, y0: int, x1: int, y1: int) -> 
     return count
 
 
-def run_smoke(image: Path, qemu: str) -> None:
+def _capture(connection: socket.socket, path: Path) -> bytes:
+    response = _monitor_command(connection, f"screendump {path.resolve()}")
+    if "error" in response.lower() or not path.is_file():
+        raise RuntimeError(f"QEMU could not capture the VGA display: {response}")
+    data = path.read_bytes()
+    width, height, _ = _pixel_data(data)
+    if width < 320 or height < 200:
+        raise RuntimeError(f"Unexpected VGA screenshot size: {width}x{height}")
+    return data
+
+
+def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
     executable = shutil.which(qemu)
     if executable is None:
         raise RuntimeError(f"QEMU executable not found: {qemu}")
     if not image.is_file():
         raise RuntimeError(f"Floppy image not found: {image}")
 
+    output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="holypython-qemu-") as temp_dir:
         monitor_path = str(Path(temp_dir) / "monitor.sock")
-        screenshot_path = Path(temp_dir) / "screen.ppm"
         command = [
             executable,
             "-machine", "pc",
@@ -126,6 +135,8 @@ def run_smoke(image: Path, qemu: str) -> None:
             "-boot", "order=a",
             "-vnc", "127.0.0.1:0",
             "-monitor", f"unix:{monitor_path},server=on,wait=off",
+            "-D", str((output_dir / "qemu.log").resolve()),
+            "-d", "guest_errors",
             "-no-reboot",
             "-no-shutdown",
         ]
@@ -150,38 +161,41 @@ def run_smoke(image: Path, qemu: str) -> None:
                 raise RuntimeError("Could not connect to the QEMU monitor")
             _read_monitor_prompt(connection)
 
-            # Let BIOS load the kernel and the shell draw its prompt.
+            # Allow the BIOS, bootloader and shell to initialize.
             time.sleep(1.5)
+            _capture(connection, output_dir / "qemu-before-run.ppm")
+
             for key in ("shift-r", "shift-u", "shift-n", "ret"):
                 _send_key(connection, key)
 
-            # RUN loads PROGRAM.HPX from the reserved floppy slot. The demo then waits for a key.
-            time.sleep(1.6)
-            _send_key(connection, "x")
-            time.sleep(0.5)
-
-            response = _monitor_command(connection, f"screendump {screenshot_path}")
-            if "error" in response.lower() or not screenshot_path.is_file():
-                raise RuntimeError(f"QEMU could not capture the VGA display: {response}")
-            screenshot = screenshot_path.read_bytes()
-            width, height, _, _ = _ppm_tokens(screenshot)
-            if width < 320 or height < 200:
-                raise RuntimeError(f"Unexpected VGA screenshot size: {width}x{height}")
-
+            # The program draws before it blocks waiting for the test character.
+            time.sleep(1.2)
+            debug_registers = _monitor_command(connection, "info registers")
+            debug_memory = _monitor_command(connection, "xp /32bx 0x18000")
+            screenshot = _capture(connection, output_dir / "qemu-after-run.ppm")
+            width, height, _ = _pixel_data(screenshot)
             rect_x = _scaled_coordinate(50, width, 320)
             rect_y = _scaled_coordinate(90, height, 200)
             red, green, blue = _screen_pixel(screenshot, rect_x, rect_y)
             if not (green > 120 and red < 35 and blue < 35):
                 raise RuntimeError(
-                    "HolyPython program rectangle was not drawn at the expected VGA position; "
-                    f"pixel RGB=({red},{green},{blue})"
+                    "RUN did not draw its expected green rectangle; "
+                    f"pixel RGB=({red},{green},{blue}). "
+                    "CPU registers: " + debug_registers[-1000:].replace("\n", " | ")
+                    + " Loaded program memory: " + debug_memory[-800:].replace("\n", " | ")
+                    + f" Screenshot: {output_dir / 'qemu-after-run.ppm'}"
                 )
 
-            key_text_pixels = _green_pixels_in_region(screenshot, 60, 126, 140, 142)
+            # The test program should now be blocked inside hp_keyboard_get_char.
+            _send_key(connection, "x")
+            time.sleep(0.5)
+            final_screen = _capture(connection, output_dir / "qemu-after-key.ppm")
+            key_text_pixels = _green_pixels_in_region(final_screen, 60, 126, 140, 142)
             if key_text_pixels < 4:
                 raise RuntimeError(
                     "Keyboard character was not rendered by the loaded program; "
-                    f"found {key_text_pixels} bright-green pixels in the result area"
+                    f"found {key_text_pixels} bright-green pixels in the result area. "
+                    f"Screenshot: {output_dir / 'qemu-after-key.ppm'}"
                 )
 
             print(f"PASS: QEMU booted the floppy image ({width}x{height} VGA capture)")
@@ -206,9 +220,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--image", type=Path, default=Path("build/HolyPythonOS.img"))
     parser.add_argument("--qemu", default="qemu-system-i386")
+    parser.add_argument("--output-dir", type=Path, default=Path("build"))
     args = parser.parse_args()
     try:
-        run_smoke(args.image, args.qemu)
+        run_smoke(args.image, args.qemu, args.output_dir)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"QEMU smoke test failed: {error}")
         return 1

@@ -55,7 +55,7 @@ hp_syscall_handler:
     je .keyboard_set_leds
 
     ; Unknown API: set CF in the saved FLAGS word, then return to the program.
-    or word [ss:bp + 6], 1
+    or word [ss:bp + 8], 1
     pop bp
     iret
 

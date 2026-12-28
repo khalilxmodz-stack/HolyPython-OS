@@ -96,6 +96,10 @@ shell_execute:
     call string_equals
     jz .color
     mov si, input_buffer
+    mov di, cmd_run
+    call string_equals
+    jz .run
+    mov si, input_buffer
     mov di, cmd_reboot
     call string_equals
     jz .reboot
@@ -320,6 +324,7 @@ cmd_ticks db "TICKS", 0
 cmd_time db "TIME", 0
 cmd_clear db "CLS", 0
 cmd_color db "COLOR", 0
+cmd_run db "RUN", 0
 cmd_reboot db "REBOOT", 0
 cmd_run db "RUN", 0
 cmd_halt db "HALT", 0

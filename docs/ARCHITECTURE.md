@@ -17,7 +17,7 @@
 The v0.6 floppy uses a fixed single-executable layout, not FAT12:
 
 - Boot sector: LBA 0.
-- Kernel: LBA 1 onward, maximum 112 sectors.
+- Kernel: LBA 1 onward, maximum 64 sectors (32 KiB).
 - HPX0 header: LBA 128 (CHS cylinder 3, head 1, sector 3).
 - HPX0 code: LBA 129 onward (CHS cylinder 3, head 1, sector 4 onward).
 - Loader address: segment 1000h, offset 8000h.
