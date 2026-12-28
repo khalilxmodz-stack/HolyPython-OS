@@ -165,7 +165,3 @@ hp_disk_read_sector:
 
 hp_boot_drive db 0
 hp_read_retries db 0
-hp_current_cluster dw 0
-hp_load_offset dw 0
-hp_sectors_remaining dw 0
-hp_program_entry dw 0
