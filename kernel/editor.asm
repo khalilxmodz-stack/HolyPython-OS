@@ -203,6 +203,8 @@ hp_editor_insert:
     inc di
     mov al, [es:si]
     mov [es:di], al
+    cmp bx, [hp_editor_cursor]
+    je .insert_byte
     dec bx
     jmp .shift_right
 .insert_byte:
