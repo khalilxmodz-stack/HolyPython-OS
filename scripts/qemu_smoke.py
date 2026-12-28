@@ -312,6 +312,8 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             work_dump = _monitor_command(connection, "xp /32bx 0x20000")
             root_dump = _monitor_command(connection, "xp /48bx 0x1800")
             fat_dump = _monitor_command(connection, "xp /24bx 0x0600")
+            key_debug = _monitor_command(connection, "xp /8hx 0x21ff0")
+            print("EDITOR KEY DEBUG: " + key_debug[-500:].replace("\\n", " | "))
             print("EDITOR WORK BUFFER: " + work_dump[-1000:].replace("\n", " | "))
             print("EDITOR ROOT CACHE: " + root_dump[-1500:].replace("\n", " | "))
             print("EDITOR FAT CACHE: " + fat_dump[-800:].replace("\n", " | "))

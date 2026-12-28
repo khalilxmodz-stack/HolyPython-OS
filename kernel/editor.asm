@@ -18,11 +18,21 @@ hp_editor_run:
     mov byte [hp_editor_saved], 0
     mov bx, HP_WORK_SEG
     mov es, bx
+    mov word [es:0x1FF0], 0
+    mov word [es:0x1FF2], 0
+    mov word [es:0x1FF4], 0
+    mov word [es:0x1FF6], 0
     mov bx, ax
     mov byte [es:bx], 0
     call hp_editor_render
 .input:
     call keyboard_get_key
+    push ax
+    mov ax, HP_WORK_SEG
+    mov es, ax
+    inc word [es:0x1FF2]
+    pop ax
+    mov [es:0x1FF4], ax
     test ah, ah
     jnz .extended
     cmp al, 27
