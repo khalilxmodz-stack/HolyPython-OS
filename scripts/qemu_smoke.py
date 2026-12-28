@@ -125,6 +125,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
         raise RuntimeError(f"Floppy image not found: {image}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    debugcon_path = output_dir / "qemu-debugcon.log"
     with tempfile.TemporaryDirectory(prefix="holypython-qemu-") as temp_dir:
         monitor_path = str(Path(temp_dir) / "monitor.sock")
         command = [
@@ -137,6 +138,8 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             "-monitor", f"unix:{monitor_path},server=on,wait=off",
             "-D", str((output_dir / "qemu.log").resolve()),
             "-d", "guest_errors",
+            "-debugcon", f"file:{debugcon_path.resolve()}",
+            "-global", "isa-debugcon.iobase=0xe9",
             "-no-reboot",
             "-no-shutdown",
         ]
@@ -183,6 +186,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
                     f"pixel RGB=({red},{green},{blue}). "
                     "CPU registers: " + debug_registers[-1000:].replace("\n", " | ")
                     + " Loaded program memory: " + debug_memory[-800:].replace("\n", " | ")
+                    + " DebugCon: " + repr(debugcon_path.read_text(errors="replace") if debugcon_path.exists() else "missing")
                     + f" Screenshot: {output_dir / 'qemu-after-run.ppm'}"
                 )
 
