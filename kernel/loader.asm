@@ -4,6 +4,7 @@
 ; The current boot image format has one fixed executable slot, not FAT12 yet.
 
 HP_PROGRAM_OFFSET equ 0x8000
+HP_HEADER_BUFFER equ 0x0600
 HP_PROGRAM_MAX_SIZE equ 0x6000
 HP_HEADER_LBA_CYL equ 3
 HP_HEADER_LBA_HEAD equ 1
@@ -41,9 +42,11 @@ hp_load_program:
 
     push cs
     pop ds
-    mov ax, cs
+    ; A BIOS sector read always transfers 512 bytes. Use low scratch RAM
+    ; so the header sector cannot overwrite code near the end of the kernel.
+    xor ax, ax
     mov es, ax
-    mov bx, hp_program_header
+    mov bx, HP_HEADER_BUFFER
     mov ch, HP_HEADER_LBA_CYL
     mov dh, HP_HEADER_LBA_HEAD
     mov cl, HP_HEADER_LBA_SECTOR
@@ -56,6 +59,28 @@ hp_load_program:
     out dx, al
     pop dx
     pop ax
+
+    ; Copy the eight-byte HPX0 header from 0000:0600 into the kernel's
+    ; own data segment, then restore ES=CS for the executable payload reads.
+    push ds
+    push si
+    push di
+    push cx
+    xor ax, ax
+    mov ds, ax
+    mov si, HP_HEADER_BUFFER
+    mov ax, cs
+    mov es, ax
+    mov di, hp_program_header
+    mov cx, 8
+    cld
+    rep movsb
+    mov ax, cs
+    mov ds, ax
+    pop cx
+    pop di
+    pop si
+    pop ds
 
     cmp byte [hp_program_header], 'H'
     jne .load_failed
