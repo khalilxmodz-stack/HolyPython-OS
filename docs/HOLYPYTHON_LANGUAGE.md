@@ -1,6 +1,6 @@
 # HolyPython — Assembly-Near Systems Language
 
-**Status:** v0.6 compiler and fixed-slot executable loader prototype. HolyPython is a custom low-level systems language for HolyPython OS. It is not Python-compatible and is not a renamed assembler.
+**Status:** v0.6 compiler and QEMU-tested fixed-slot executable loader. HolyPython is a custom low-level systems language for HolyPython OS. It is not Python-compatible and is not a renamed assembler.
 
 ## 1. Language identity and memory model
 
@@ -122,5 +122,5 @@ Because code and kernel share the same segment, program data labels use the fixe
 - Register-based calc supports one binary operation per statement; more complex variable expressions need explicit intermediate calc statements.
 - No signed comparisons, break/continue, macro system or full NASM syntax.
 - The boot disk contains one HPX executable slot, not FAT12 directory/file support.
-- HPX programs execute in the kernel's Real Mode segment with no memory protection; a faulty program can corrupt the kernel.
+- HPX programs execute in the kernel's Real Mode segment with no memory protection; a faulty program can corrupt the kernel. The automated QEMU test verifies RUN, VGA, PIT and keyboard API interaction.
 - Boot disk access still uses BIOS services by design.

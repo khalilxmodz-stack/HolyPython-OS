@@ -32,13 +32,6 @@ hp_load_program:
     push ds
     push es
 
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'A'
-    out dx, al
-    pop dx
-    pop ax
 
     push cs
     pop ds
@@ -52,13 +45,6 @@ hp_load_program:
     mov cl, HP_HEADER_LBA_SECTOR
     call hp_disk_read_sector
     jc .load_failed
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'H'
-    out dx, al
-    pop dx
-    pop ax
 
     ; Copy the eight-byte HPX0 header from 0000:0600 into the kernel's
     ; own data segment, then restore ES=CS for the executable payload reads.
@@ -101,13 +87,6 @@ hp_load_program:
     jae .load_failed
     mov [hp_program_size], ax
     mov [hp_program_entry_offset], dx
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'V'
-    out dx, al
-    pop dx
-    pop ax
 
     add ax, 511
     shr ax, 9
@@ -125,13 +104,6 @@ hp_load_program:
     mov bx, [hp_load_offset]
     call hp_disk_read_sector
     jc .load_failed
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'D'
-    out dx, al
-    pop dx
-    pop ax
 
     add word [hp_load_offset], 512
     call hp_advance_chs
@@ -141,13 +113,6 @@ hp_load_program:
     mov ax, [hp_program_entry_offset]
     add ax, HP_PROGRAM_OFFSET
     mov [hp_program_entry], ax
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'S'
-    out dx, al
-    pop dx
-    pop ax
 
     pop es
     pop ds
@@ -161,13 +126,6 @@ hp_load_program:
     ret
 
 .load_failed:
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'X'
-    out dx, al
-    pop dx
-    pop ax
     pop es
     pop ds
     pop di
@@ -208,21 +166,7 @@ hp_disk_read_sector:
     push es
     mov ax, 0x0201
     mov dl, [hp_boot_drive]
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'P'
-    out dx, al
-    pop dx
-    pop ax
     int 0x13
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'Q'
-    out dx, al
-    pop dx
-    pop ax
     pop es
     pop ds
     pop dx

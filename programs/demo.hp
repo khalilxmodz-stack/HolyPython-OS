@@ -4,34 +4,12 @@
 
 const RECT_COLOR = 2
 proc main
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'M'
-    out dx, al
-    pop dx
-    pop ax
     mov ax, 40
     mov bx, 82
     mov cx, 240
     mov dx, 25
     mov si, RECT_COLOR
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'N'
-    out dx, al
-    pop dx
-    pop ax
     call hp_vga_fill_rect
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'O'
-    out dx, al
-    pop dx
-    pop ax
-
 
     mov dh, 10
     mov dl, 8

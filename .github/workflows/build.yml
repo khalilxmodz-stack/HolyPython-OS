@@ -42,11 +42,9 @@ jobs:
           path: |
             build/HolyPythonOS.iso
             build/HolyPythonOS.img
-            build/kernel.lst
             build/PROGRAM.HPX
             build/compiler-smoke.bin
             build/qemu-*.ppm
             build/qemu.log
-            build/qemu-debugcon.log
           if-no-files-found: warn
           retention-days: 30

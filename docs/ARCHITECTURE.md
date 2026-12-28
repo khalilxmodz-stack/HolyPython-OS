@@ -24,7 +24,7 @@ The v0.6 floppy uses a fixed single-executable layout, not FAT12:
 - Maximum code image: 6000h bytes (24 KiB).
 - Memory from offset E000h to FFFFh remains reserved for the kernel stack and headroom.
 
-The build places the eight-byte HPX0 header in the reserved header sector and starts the code payload at the next full sector. The loader reads one sector per BIOS call with retries and drive reset on errors. It validates the signature, entry offset and code size before executing the program.
+The build places the eight-byte HPX0 header in the reserved header sector and starts the code payload at the next full sector. The loader reads the whole header sector into safe low memory at 0000:0600, copies only the eight-byte header into kernel data, then reads code into 1000:8000. This avoids overwriting kernel code with the remainder of the 512-byte header sector. Each sector read uses BIOS retries and drive reset on errors. The loader validates the signature, entry offset and code size before executing the program.
 
 The shared segment means HPX labels assembled with ORG 8000h address their loaded data directly through DS. The loader is intentionally limited to one fixed program slot. A FAT12 implementation is a later milestone.
 
@@ -79,3 +79,4 @@ See docs/HOLYPYTHON_ABI.md for exact IDs and register contracts.
 - Programs execute in the kernel's Real Mode segment without memory protection. A broken executable can corrupt kernel memory or its stack.
 - The disk has one fixed executable slot. No FAT12, directory listing, multiple files, USB or general filesystem is implemented yet.
 - The compiler is not self-hosted; NASM performs final machine-code encoding.
+- The GitHub Actions QEMU smoke test verifies boot, the RUN command, external HPX loading, VGA drawing, PIT delay and PS/2 key input.

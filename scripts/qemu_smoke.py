@@ -125,7 +125,6 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
         raise RuntimeError(f"Floppy image not found: {image}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    debugcon_path = output_dir / "qemu-debugcon.log"
     with tempfile.TemporaryDirectory(prefix="holypython-qemu-") as temp_dir:
         monitor_path = str(Path(temp_dir) / "monitor.sock")
         command = [
@@ -137,9 +136,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             "-vnc", "127.0.0.1:0",
             "-monitor", f"unix:{monitor_path},server=on,wait=off",
             "-D", str((output_dir / "qemu.log").resolve()),
-            "-d", "int,in_asm,guest_errors",
-            "-debugcon", f"file:{debugcon_path.resolve()}",
-            "-global", "isa-debugcon.iobase=0xe9",
+            "-d", "guest_errors",
             "-no-reboot",
             "-no-shutdown",
         ]
@@ -167,17 +164,12 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             # Allow the BIOS, bootloader and shell to initialize.
             time.sleep(1.5)
             _capture(connection, output_dir / "qemu-before-run.ppm")
-            handler_before = _monitor_command(connection, "xp /16bx 0x1101b")
-            kernel_start_before = _monitor_command(connection, "xp /16bx 0x110bb")
 
             for key in ("shift-r", "shift-u", "shift-n", "ret"):
                 _send_key(connection, key)
 
             # The program draws before it blocks waiting for the test character.
             time.sleep(1.2)
-            debug_registers = _monitor_command(connection, "info registers")
-            debug_memory = _monitor_command(connection, "xp /32bx 0x18000")
-            handler_after = _monitor_command(connection, "xp /16bx 0x1101b")
             screenshot = _capture(connection, output_dir / "qemu-after-run.ppm")
             width, height, _ = _pixel_data(screenshot)
             rect_x = _scaled_coordinate(50, width, 320)
@@ -187,13 +179,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
                 raise RuntimeError(
                     "RUN did not draw its expected green rectangle; "
                     f"pixel RGB=({red},{green},{blue}). "
-                    "CPU registers: " + debug_registers[-1000:].replace("\n", " | ")
-                    + " Loaded program memory: " + debug_memory[-800:].replace("\n", " | ")
-                    + " Handler RAM before RUN: " + handler_before.replace("\\n", " | ")
-                    + " Kernel start RAM before RUN: " + kernel_start_before.replace("\\n", " | ")
-                    + " Handler RAM after RUN: " + handler_after.replace("\\n", " | ")
-                    + " DebugCon: " + repr(debugcon_path.read_text(errors="replace") if debugcon_path.exists() else "missing")
-                    + f" Screenshot: {output_dir / 'qemu-after-run.ppm'}"
+                    f"Screenshot: {output_dir / 'qemu-after-run.ppm'}"
                 )
 
             # The test program should now be blocked inside hp_keyboard_get_char.

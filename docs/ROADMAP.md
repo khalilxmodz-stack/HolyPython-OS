@@ -35,7 +35,7 @@
 - [x] INT 80h kernel API dispatcher
 - [x] BIOS sector loader from reserved floppy slot
 - [x] RUN loads an external PROGRAM.HPX instead of an in-kernel demo
-- [ ] QEMU end-to-end test: boot, RUN, keyboard and VGA screenshot
+- [x] QEMU end-to-end test: boot, RUN, keyboard input and VGA screenshot
 
 ## v0.7 — Storage and runtime
 - [ ] FAT12 filesystem and multiple named HPX files
