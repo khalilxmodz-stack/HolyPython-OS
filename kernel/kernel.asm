@@ -10,8 +10,6 @@ jmp kernel_start
 %include "kernel/shell.asm"
 %include "kernel/loader.asm"
 %include "kernel/syscall.asm"
-%include "kernel/holy_api.asm"
-%include "build/hp_program.asm"
 
 kernel_start:
     cli

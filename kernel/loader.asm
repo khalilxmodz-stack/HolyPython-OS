@@ -150,13 +150,19 @@ hp_disk_read_sector:
     jnc .read_ok
 
     push ax
+    push bx
+    push cx
     push dx
     push ds
+    push es
     xor ah, ah
     mov dl, [hp_boot_drive]
     int 0x13
+    pop es
     pop ds
     pop dx
+    pop cx
+    pop bx
     pop ax
     dec byte [hp_read_retries]
     jnz .retry
