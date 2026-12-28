@@ -22,9 +22,12 @@ hp_editor_run:
     mov word [es:0x1FF2], 0
     mov word [es:0x1FF4], 0
     mov word [es:0x1FF6], 0
+    mov word [es:0x1FF8], 0xED17
+    mov word [es:0x1FFA], 0
     mov bx, ax
     mov byte [es:bx], 0
     call hp_editor_render
+    mov word [es:0x1FFA], 0xBEEF
 .input:
     call keyboard_get_key
     push ax
