@@ -137,7 +137,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             "-vnc", "127.0.0.1:0",
             "-monitor", f"unix:{monitor_path},server=on,wait=off",
             "-D", str((output_dir / "qemu.log").resolve()),
-            "-d", "int,guest_errors",
+            "-d", "int,in_asm,guest_errors",
             "-debugcon", f"file:{debugcon_path.resolve()}",
             "-global", "isa-debugcon.iobase=0xe9",
             "-no-reboot",
