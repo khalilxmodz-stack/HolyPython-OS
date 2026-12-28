@@ -189,6 +189,8 @@ def _type_editor_source(connection: socket.socket, source: str) -> None:
             _send_key(connection, "shift-" + char.lower())
         else:
             raise ValueError(f"Unsupported editor test character: {char!r}")
+        # The editor redraws its text viewport after every insertion.
+        time.sleep(0.45)
 
 
 
@@ -297,14 +299,15 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             _send_command(connection, "CREATE TEMP.HP")
             _send_command(connection, "DEL TEMP.HP")
             _send_command(connection, "EDIT SELF.HP")
-            time.sleep(0.8)
+            # Opening a new file performs FAT/root scans and a full VGA redraw.
+            time.sleep(4.0)
             editor_open = _capture(connection, output_dir / "qemu-editor-open.ppm")
             expected_source = "proc main\nret\nendproc\n"
             _type_editor_source(connection, expected_source)
             time.sleep(0.4)
             editor_typed = _capture(connection, output_dir / "qemu-editor-typed.ppm")
             _send_key(connection, "ctrl-s")
-            time.sleep(0.8)
+            time.sleep(1.5)
             editor_saved = _capture(connection, output_dir / "qemu-editor-saved.ppm")
             work_dump = _monitor_command(connection, "xp /32bx 0x20000")
             root_dump = _monitor_command(connection, "xp /48bx 0x1800")
