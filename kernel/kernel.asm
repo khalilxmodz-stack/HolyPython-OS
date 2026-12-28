@@ -151,7 +151,7 @@ draw_screen:
     ret
 
 title_text db "HOLYPYTHON OS", 0
-version_text db "v0.8-dev", 0
+version_text db "v0.8", 0
 welcome_text db "WELCOME TO HOLYPYTHON OS", 0
 boot_status_text db "BOOT STATUS : OK", 0
 cpu_mode_text db "CPU MODE    : 16-BIT X86 REAL MODE", 0

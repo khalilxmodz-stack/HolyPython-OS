@@ -489,7 +489,7 @@ cmd_reboot db "REBOOT", 0
 cmd_halt db "HALT", 0
 help_line_one db "HELP DIR RUN CREATE EDIT COPY DEL", 0
 help_line_two db "EDIT NAME.HP / COPY A.HP B.HP / REBOOT", 0
-about_line_one db "HOLYPYTHON OS v0.8-dev", 0
+about_line_one db "HOLYPYTHON OS v0.8", 0
 about_line_two db "WRITABLE FAT12 / SOURCE EDITOR / VGA", 0
 memory_line db "CONVENTIONAL MEMORY:", 0
 memory_unit db "KB AVAILABLE", 0

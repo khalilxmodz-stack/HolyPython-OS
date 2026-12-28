@@ -41,7 +41,7 @@ HolyPython OS is an experimental 16-bit x86 Real Mode operating system. v0.8 add
     REBOOT
     HALT
 
-DIR lists .HP source and .HPX executable files from the FAT12 root. RUN NAME still defaults to NAME.HPX, preserving v0.7 behavior. CREATE NAME.HP creates an empty source file; EDIT NAME.HP opens or creates it in the resident editor. Ctrl+S saves to disk and Escape returns to the shell. COPY SOURCE.HP DEST.HP creates an independent copy; DEL NAME.HP removes the directory entry and frees its cluster chain. Names use short FAT 8.3 syntax and are case-insensitive. The root supports 224 entries.
+DIR lists .HP source and .HPX executable files from the FAT12 root. RUN NAME still defaults to NAME.HPX, preserving the existing command syntax. CREATE NAME.HP creates an empty source file; EDIT NAME.HP opens or creates it in the resident editor. Ctrl+S saves to disk and Escape returns to the shell. COPY SOURCE.HP DEST.HP creates an independent copy; DEL NAME.HP removes the directory entry and frees its cluster chain. Names use short FAT 8.3 syntax and are case-insensitive. The root supports 224 entries.
 
 ## HolyPython compiler
 

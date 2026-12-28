@@ -59,12 +59,8 @@ keyboard_irq_handler:
     push ax
     push bx
     push ds
-    push es
     mov ax, cs
     mov ds, ax
-    mov ax, 0x2000
-    mov es, ax
-    inc word [es:0x1FF0]
     in al, 0x60
 
     ; ACK/RESEND responses for LED commands are handled separately.
@@ -106,7 +102,6 @@ keyboard_irq_handler:
 .send_eoi:
     mov al, 0x20
     out 0x20, al
-    pop es
     pop ds
     pop bx
     pop ax
