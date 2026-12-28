@@ -299,7 +299,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             _send_command(connection, "EDIT SELF.HP")
             time.sleep(0.8)
             editor_open = _capture(connection, output_dir / "qemu-editor-open.ppm")
-            expected_source = "proc main\\nret\\nendproc\\n"
+            expected_source = "proc main\nret\nendproc\n"
             _type_editor_source(connection, expected_source)
             time.sleep(0.4)
             editor_typed = _capture(connection, output_dir / "qemu-editor-typed.ppm")
@@ -309,9 +309,9 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             work_dump = _monitor_command(connection, "xp /32bx 0x20000")
             root_dump = _monitor_command(connection, "xp /48bx 0x1800")
             fat_dump = _monitor_command(connection, "xp /24bx 0x0600")
-            print("EDITOR WORK BUFFER: " + work_dump[-1000:].replace("\\n", " | "))
-            print("EDITOR ROOT CACHE: " + root_dump[-1500:].replace("\\n", " | "))
-            print("EDITOR FAT CACHE: " + fat_dump[-800:].replace("\\n", " | "))
+            print("EDITOR WORK BUFFER: " + work_dump[-1000:].replace("\n", " | "))
+            print("EDITOR ROOT CACHE: " + root_dump[-1500:].replace("\n", " | "))
+            print("EDITOR FAT CACHE: " + fat_dump[-800:].replace("\n", " | "))
             _send_key(connection, "esc")
             time.sleep(0.6)
             _send_command(connection, "DIR")
