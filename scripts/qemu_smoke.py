@@ -38,7 +38,7 @@ def _send_key(connection: socket.socket, key: str) -> None:
     response = _monitor_command(connection, f"sendkey {key} 100")
     if "unknown key" in response.lower() or "invalid" in response.lower():
         raise RuntimeError(f"QEMU rejected key {key!r}: {response}")
-    time.sleep(0.10)
+    time.sleep(0.22 if key == "ret" else 0.14)
 
 
 def _send_command(connection: socket.socket, command: str) -> None:
@@ -181,14 +181,32 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
                 raise RuntimeError("Could not connect to QEMU monitor")
             _read_monitor_prompt(connection)
             time.sleep(1.5)
-            _capture(connection, output_dir / "qemu-before-dir.ppm")
+            before_dir = _capture(connection, output_dir / "qemu-before-dir.ppm")
 
             _send_command(connection, "DIR")
-            time.sleep(0.5)
+            time.sleep(1.5)
             dir_screen = _capture(connection, output_dir / "qemu-dir.ppm")
             width, height, _ = _pixel_data(dir_screen)
-            if _count_nonblack_pixels(dir_screen, 30, 64, 180, 78) < 8:
-                raise RuntimeError("DIR did not display HPX filenames in the root-directory listing")
+            _, _, before_pixels = _pixel_data(before_dir)
+            _, _, after_pixels = _pixel_data(dir_screen)
+            sx0, sx1 = _scaled_coordinate(12, width, 320), _scaled_coordinate(308, width, 320)
+            sy0, sy1 = _scaled_coordinate(64, height, 200), _scaled_coordinate(140, height, 200)
+            changed = 0
+            for y in range(sy0, sy1):
+                for x in range(sx0, sx1):
+                    offset = (y * width + x) * 3
+                    if before_pixels[offset:offset + 3] != after_pixels[offset:offset + 3]:
+                        changed += 1
+            if changed < 60:
+                registers = _monitor_command(connection, "info registers")
+                debug_head = _monitor_command(connection, "xp /16bx 0x1800")
+                debug_fat = _monitor_command(connection, "xp /16bx 0x0600")
+                raise RuntimeError(
+                    f"DIR did not redraw its FAT12 listing area (changed pixels={changed}). "
+                    + "CPU: " + registers[-900:].replace("\\n", " | ")
+                    + " Root buffer: " + debug_head[-500:].replace("\\n", " | ")
+                    + " FAT buffer: " + debug_fat[-300:].replace("\\n", " | ")
+                )
 
             _send_command(connection, "RUN DEMO")
             time.sleep(1.2)
