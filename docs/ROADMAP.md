@@ -42,7 +42,7 @@
 - [x] FAT12 packed 12-bit cluster-chain loader
 - [x] DIR lists multiple HPX programs
 - [x] RUN NAME / RUN NAME.HPX selects a disk program
-- [ ] QEMU end-to-end test with multiple files and a multi-cluster HPX file
+- [x] QEMU end-to-end test with multiple files and a multi-cluster HPX file
 
 ## v0.8 — Language and runtime
 - [ ] Arithmetic expressions with more than one register operator

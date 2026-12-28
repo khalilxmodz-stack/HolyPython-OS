@@ -17,13 +17,6 @@ FAT12_MAX_LISTED equ 10
 ; Initialize/cache FAT1 and the fixed root directory into safe low memory.
 ; Returns CF=0 on success.
 fat12_ensure_ready:
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'A'
-    out dx, al
-    pop dx
-    pop ax
     cmp byte [fat12_ready], 1
     je .ready
     push ax
@@ -37,13 +30,6 @@ fat12_ensure_ready:
     mov cx, FAT12_FAT_SECTORS
     call fat12_read_sectors
     jc .failed
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'B'
-    out dx, al
-    pop dx
-    pop ax
     xor ax, ax
     mov es, ax
     cmp byte [es:FAT12_FAT_BUFFER], 0xF0
@@ -52,13 +38,6 @@ fat12_ensure_ready:
     jne .failed
     cmp byte [es:FAT12_FAT_BUFFER + 2], 0xFF
     jne .failed
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'C'
-    out dx, al
-    pop dx
-    pop ax
 
     xor ax, ax
     mov es, ax
@@ -67,13 +46,6 @@ fat12_ensure_ready:
     mov cx, FAT12_ROOT_SECTORS
     call fat12_read_sectors
     jc .failed
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'D'
-    out dx, al
-    pop dx
-    pop ax
     mov byte [fat12_ready], 1
     pop es
     pop cx
@@ -82,13 +54,6 @@ fat12_ensure_ready:
     clc
     ret
 .failed:
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'X'
-    out dx, al
-    pop dx
-    pop ax
     pop es
     pop cx
     pop bx
@@ -130,13 +95,6 @@ hp_disk_read_lba:
 ; AX=start LBA, CX=sector count, ES:BX=destination (contiguous memory).
 fat12_read_sectors:
     push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, '1'
-    out dx, al
-    pop dx
-    pop ax
-    push ax
     push bx
     push cx
     push dx
@@ -151,21 +109,7 @@ fat12_read_sectors:
     mov ax, [fat12_io_lba]
     mov bx, [fat12_io_offset]
     mov es, [fat12_io_segment]
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'L'
-    out dx, al
-    pop dx
-    pop ax
     call hp_disk_read_lba
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, 'M'
-    out dx, al
-    pop dx
-    pop ax
     jc .failure
     inc word [fat12_io_lba]
     add word [fat12_io_offset], 512
@@ -175,13 +119,6 @@ fat12_read_sectors:
     dec word [fat12_io_remaining]
     jmp .read_next
 .success:
-    push ax
-    push dx
-    mov dx, 0x00E9
-    mov al, '2'
-    out dx, al
-    pop dx
-    pop ax
     pop es
     pop dx
     pop cx
@@ -454,9 +391,9 @@ fat12_list_files:
     push si
     push es
     mov ax, 12
-    mov bx, 64
+    mov bx, 40
     mov cx, 296
-    mov dx, 80
+    mov dx, 100
     xor si, si
     call fill_rect
 

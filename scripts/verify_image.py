@@ -90,6 +90,8 @@ def validate_fat12(image: bytes) -> None:
         if not 9 <= file_size <= 0x6000:
             raise SystemExit(f"{filename}: invalid file size {file_size}")
         cluster_count = math.ceil(file_size / SECTOR_SIZE)
+        if filename == "HELLO.HPX" and cluster_count < 2:
+            raise SystemExit("HELLO.HPX must span at least two FAT12 clusters")
         payload = bytearray()
         seen: set[int] = set()
         for position in range(cluster_count):
