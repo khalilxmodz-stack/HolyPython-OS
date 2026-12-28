@@ -326,7 +326,6 @@ cmd_clear db "CLS", 0
 cmd_color db "COLOR", 0
 cmd_run db "RUN", 0
 cmd_reboot db "REBOOT", 0
-cmd_run db "RUN", 0
 cmd_halt db "HALT", 0
 help_line_one db "COMMANDS: HELP ABOUT MEM TICKS", 0
 help_line_two db "TIME CLS COLOR RUN REBOOT HALT", 0
