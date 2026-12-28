@@ -43,6 +43,7 @@ jobs:
             build/HolyPythonOS.img
             build/programs/*.HPX
             build/compiler-smoke.bin
+            build/kernel.lst
             build/qemu-*.ppm
             build/qemu.log
           if-no-files-found: warn
