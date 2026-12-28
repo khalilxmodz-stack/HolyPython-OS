@@ -29,7 +29,8 @@ _ID_BODY = _ID_START + "0123456789"
 _PUNCTUATION = {
     ",": "COMMA", ":": "COLON", "[": "LBRACKET", "]": "RBRACKET",
     "(": "LPAREN", ")": "RPAREN", "+": "PLUS", "-": "MINUS",
-    "*": "STAR", "/": "SLASH", "=": "EQUAL",
+    "*": "STAR", "/": "SLASH", "%": "PERCENT", "=": "EQUAL",
+    "<": "LESS", ">": "GREATER", "&": "AMP", "|": "PIPE", "^": "CARET",
 }
 
 
@@ -120,6 +121,15 @@ def tokenize(source: str) -> list[Token]:
             tokens.append(Token("IDENT", value, line, column))
             column += index - start
             continue
+        two = source[index:index + 2]
+        two_kind = {"==": "CMP_EQ", "!=": "CMP_NE", "<=": "CMP_LE", ">=": "CMP_GE", "<<": "LSHIFT", ">>": "RSHIFT"}.get(two)
+        if two_kind:
+            tokens.append(Token(two_kind, two, line, column))
+            index += 2
+            column += 2
+            continue
+        if char == "!":
+            raise HolyPythonLexError("expected '!=' comparison operator", line, column)
         kind = _PUNCTUATION.get(char)
         if kind:
             tokens.append(Token(kind, char, line, column))

@@ -1,71 +1,81 @@
-# HolyPython OS Architecture
+# HolyPython OS Architecture — v0.6
 
-## v0.5-dev boot and program flow
+## Boot and runtime layout
 
-1. BIOS loads the first sector at physical address 0x7C00.
-2. The bootloader uses legacy BIOS disk services to load the kernel at 1000:0000.
-3. A HolyPython .hp source file is compiled on the host into NASM-compatible 16-bit source.
-4. NASM assembles the kernel and generated HolyPython program together into one flat binary.
-5. The kernel initializes segment registers and its stack with interrupts disabled.
-6. The kernel installs IRQ0 and IRQ1 handlers, programs the PIT and enables interrupts.
-7. The direct VGA driver programs Mode 13h and the DAC palette. The custom font is rendered into A000:0000.
-8. The shell accepts RUN and calls hp_program_entry, the entry alias generated for proc main.
-9. The compiled demo uses the HolyPython VGA and PIT APIs, waits for a keyboard character through the keyboard API, then returns to the shell.
+1. BIOS loads the boot sector at 0000:7C00.
+2. The bootloader records the BIOS drive number at physical address 0000:0500 and reads the kernel beginning at floppy LBA 1 into 1000:0000.
+3. The kernel sets CS/DS/ES/SS and initializes the stack near 1000:FFFE.
+4. The kernel installs the PIT IRQ0 handler, PS/2 keyboard IRQ1 handler and the INT 80h software API vector.
+5. The VGA driver programs Mode 13h, its DAC palette and the direct framebuffer text renderer.
+6. The shell accepts RUN. The loader reads the HPX0 header at LBA 128 and program bytes from LBA 129 onward using BIOS INT 13h.
+7. The HPX0 program is loaded into the kernel's existing CS segment at offset 8000h. Its first instruction is a jump to proc main.
+8. The program executes in the same 16-bit segment as the kernel. A near CALL from the shell is matched by the program's explicit RET.
+9. Program API calls are lowered by the host compiler to MOV DI, api_id / INT 80h. The kernel interrupt dispatcher calls the appropriate VGA, PIT or keyboard routine and returns with IRET.
 
-The compiled demo is linked into the kernel at build time. It is not loaded from disk at runtime.
+## HPX0 disk slot
 
-## HolyPython compiler pipeline
+The v0.6 floppy uses a fixed single-executable layout, not FAT12:
 
-- holy/lexer.py tokenizes identifiers, registers, integer/string/character literals and punctuation, with line/column locations.
-- holy/parser.py validates procedure boundaries, constants, explicit data, labels, instruction vocabulary and balanced memory operands.
-- holy/compiler.py emits NASM source while preserving source instruction order and visible stack operations.
-- NASM produces the final 16-bit x86 machine code. There is no bytecode VM or hidden runtime.
+- Boot sector: LBA 0.
+- Kernel: LBA 1 onward, maximum 112 sectors.
+- HPX0 header: LBA 128 (CHS cylinder 3, head 1, sector 3).
+- HPX0 code: LBA 129 onward (CHS cylinder 3, head 1, sector 4 onward).
+- Loader address: segment 1000h, offset 8000h.
+- Maximum code image: 6000h bytes (24 KiB).
+- Memory from offset E000h to FFFFh remains reserved for the kernel stack and headroom.
 
-The host compiler is Python 3 based and is not self-hosted. The parser handles a deliberately small syntax subset; NASM performs final operand validation and encoding. See docs/HOLYPYTHON_LANGUAGE.md.
+The build places the eight-byte HPX0 header in the reserved header sector and starts the code payload at the next full sector. The loader reads one sector per BIOS call with retries and drive reset on errors. It validates the signature, entry offset and code size before executing the program.
 
-## Kernel API layer
+The shared segment means HPX labels assembled with ORG 8000h address their loaded data directly through DS. The loader is intentionally limited to one fixed program slot. A FAT12 implementation is a later milestone.
 
-kernel/holy_api.asm exposes stable aliases for existing driver routines. They are near jumps, not wrappers that marshal parameters. HolyPython therefore uses the exact documented register contract. VGA, PIT and PS/2 keyboard signatures are listed in docs/HOLYPYTHON_ABI.md.
+## HolyPython compiler
 
-## Direct VGA driver
+The host-side Python compiler contains three main stages:
 
-The kernel does not call BIOS INT 10h to select video mode or print text.
+- Lexer: identifiers, numeric/string/character literals, operators, punctuation and source coordinates.
+- Parser: procedure boundaries, nested if/else/endif and while/endwhile blocks, declarations, labels and instruction validation.
+- Backend: NASM-compatible 16-bit source, control-flow labels, arithmetic instructions, constant folding and HPX0 output.
 
-- Resolution: 320×200.
-- Mode: VGA Mode 13h programmed using indexed ports 3C2h, 3C4h/3C5h, 3D4h/3D5h, 3CEh/3CFh and 3C0h.
-- Framebuffer: segment A000h, offset 0000h.
-- Pixel format: one byte per pixel.
-- Palette: first 16 DAC entries configured through ports 3C8h/3C9h.
-- Text: built-in 5×7 bitmap font, rendered as pixels; text cells are 8×8.
-- Graphics: clipped rectangle fill and bounded pixel write.
+NASM performs final x86 opcode encoding. For HPX builds the backend uses ORG 8000h, emits an initial jump to main, and lowers kernel API calls to the INT 80h syscall convention. The compiler does not add stack frames, implicit RET instructions or a heap.
 
-## PIT timer and API
+## Structured control flow
 
-PIT channel 0 is programmed in mode 3 with divisor 11,932 from an input clock near 1,193,182 Hz. This produces approximately 100 IRQ0 interrupts per second.
+- if: CMP followed by an inverse conditional jump to the false branch.
+- else: unconditional jump to the end plus the false label.
+- endif: closes the false/end label.
+- while: top label, CMP, exit branch, body, back jump and end label.
 
-- pit_init: install IRQ0 and program channel 0.
-- pit_get_ticks: return monotonic ticks as DX:AX.
-- pit_get_seconds: return whole uptime seconds as DX:AX.
-- pit_sleep_ticks: sleep for CX ticks (less than 65,536 ticks).
-- timer_read_centiseconds: return the current 0..99 sub-second count in AX.
+Conditions are unsigned 16-bit comparisons. Comparisons involving memory operands may need explicit BYTE/WORD size annotations for NASM.
 
-The seconds counter advances after each 100 PIT IRQs. It is uptime, not wall-clock time. The original BIOS INT 08h handler is chained fractionally at approximately 18.206 Hz.
+## Arithmetic lowering
 
-## PS/2 keyboard, IRQ1 and LEDs
+The calc statement writes a result into AX, BX, CX, DX, SI, DI or BP. Constant-only expressions fold to an immediate. Register expressions currently contain one binary operator.
 
-The driver owns INT 09h and receives IRQ1 using the legacy master PIC mapping. IRQ1 reads PS/2 scan codes into a 32-byte ring buffer. Foreground translation handles Set-1 make/break codes, Shift, Ctrl, Alt, lock keys, extended navigation keys and LED ACK/RESEND responses. keyboard_get_key returns ASCII or extended events; keyboard_get_char filters to ASCII. HolyPython exposes those routines as hp_keyboard_* APIs.
+- + / - / & / | / ^ use destination MOV plus ADD/SUB/AND/OR/XOR.
+- * uses unsigned MUL and requires AX as destination; DX:AX is the implicit result.
+- / uses unsigned DIV and requires AX; the generated sequence prepares DX:AX and puts the quotient in AX.
+- % uses unsigned DIV and requires DX as destination; the remainder stays in DX.
 
-## PIC and memory
+Some forms use a documented scratch register. No stack frame or hidden stack temporary is generated. Runtime division by zero remains a native divide exception.
 
-The PIC retains the BIOS legacy mapping: IRQ0 -> INT 08h and IRQ1 -> INT 09h. Only master IRQ0 and IRQ1 are unmasked. The kernel loads at segment 1000h and is limited to 56 KiB, leaving 8 KiB stack headroom in its 64 KiB segment.
+## Kernel hardware APIs
 
-Real Mode has no paging, virtual memory, process isolation or protected-mode privilege separation. This remains a single-kernel experiment.
+The INT 80h API ID is passed in DI. The remaining argument registers match the underlying driver interface:
 
-## Remaining limitations
+| Subsystem | APIs |
+| --- | --- |
+| VGA | set mode, set palette, fill rectangle, put pixel, print text |
+| PIT | read ticks, read seconds, sleep ticks |
+| PS/2 keyboard | get key event, get ASCII character, set LEDs |
 
-- Boot-time disk loading still uses BIOS INT 13h and assumes 1.44 MB floppy CHS geometry.
-- MEM still uses BIOS INT 12h for conventional-memory reporting.
-- The HolyPython compiler is a host tool, not self-hosted; it does not yet provide a general object linker or disk program loader.
-- Runtime QEMU/physical-hardware interaction has not yet been verified by CI.
-- Keyboard target is legacy PS/2 with Set-1-compatible scan codes; international layouts and complete keypad mapping are not implemented.
-- No filesystem, USB driver, scheduler or user mode.
+See docs/HOLYPYTHON_ABI.md for exact IDs and register contracts.
+
+## Hardware notes and remaining limitations
+
+- Bootloader and HPX loader use BIOS disk INT 13h; bootloader text uses BIOS INT 10h.
+- After kernel startup, VGA rendering is direct hardware/framebuffer I/O; no BIOS INT 10h graphics or text calls are made by the kernel driver.
+- The keyboard driver owns IRQ1/INT 09h; the shell does not use BIOS INT 16h.
+- The PIT driver owns IRQ0/INT 08h and chains the BIOS time handler fractionally.
+- Programs execute in the kernel's Real Mode segment without memory protection. A broken executable can corrupt kernel memory or its stack.
+- The disk has one fixed executable slot. No FAT12, directory listing, multiple files, USB or general filesystem is implemented yet.
+- The compiler is not self-hosted; NASM performs final machine-code encoding.

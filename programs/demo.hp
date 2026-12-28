@@ -1,21 +1,42 @@
-; HolyPython kernel-linked demonstration.
-; No hidden prologue, stack frame, heap allocation or return instruction.
+; External HolyPython executable: assembled to PROGRAM.HPX and loaded from the boot floppy.
+; Control flow and arithmetic run as real 16-bit x86 instructions.
+; Kernel APIs use INT 80h; no linked kernel addresses are needed.
 
+const RECT_COLOR = 2
 proc main
     mov ax, 40
     mov bx, 82
     mov cx, 240
     mov dx, 25
-    mov si, 1
+    mov si, RECT_COLOR
     call hp_vga_fill_rect
 
-    mov dh, 11
+    mov dh, 10
     mov dl, 8
     mov bl, 15
-    mov si, demo_message
+    mov si, loaded_message
     call hp_vga_print_at
 
-    mov cx, 50
+    calc ax = 2 + 3 * 4
+while ax > 0
+    calc ax = ax - 1
+endwhile
+
+if ax == 0
+    mov dh, 12
+    mov dl, 8
+    mov bl, 10
+    mov si, control_ok
+    call hp_vga_print_at
+else
+    mov dh, 12
+    mov dl, 8
+    mov bl, 12
+    mov si, control_error
+    call hp_vga_print_at
+endif
+
+    mov cx, 30
     call hp_pit_sleep_ticks
 
     mov dh, 14
@@ -34,8 +55,12 @@ proc main
     ret
 endproc
 
-demo_message:
-    db "HOLYPYTHON CODE IS RUNNING", 0
+loaded_message:
+    db "PROGRAM FROM DISK IS RUNNING", 0
+control_ok:
+    db "IF / ELSE / WHILE / CALC: OK", 0
+control_error:
+    db "CONTROL FLOW FAILED", 0
 key_prompt:
     db "PRESS A KEY TO TEST IRQ1", 0
 key_result:

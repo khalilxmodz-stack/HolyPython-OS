@@ -8,6 +8,8 @@ jmp kernel_start
 %include "kernel/timer.asm"
 %include "kernel/keyboard.asm"
 %include "kernel/shell.asm"
+%include "kernel/loader.asm"
+%include "kernel/syscall.asm"
 %include "kernel/holy_api.asm"
 %include "build/hp_program.asm"
 
@@ -25,6 +27,8 @@ kernel_start:
     ; Install both IRQ handlers and program the PIT before enabling IF.
     call timer_init
     call keyboard_init
+    call hp_loader_init
+    call hp_syscall_init
     sti
 
     call draw_screen
@@ -146,7 +150,7 @@ draw_screen:
     ret
 
 title_text db "HOLYPYTHON OS", 0
-version_text db "v0.5-dev", 0
+version_text db "v0.6-dev", 0
 welcome_text db "WELCOME TO HOLYPYTHON OS", 0
 boot_status_text db "BOOT STATUS : OK", 0
 cpu_mode_text db "CPU MODE    : 16-BIT X86 REAL MODE", 0

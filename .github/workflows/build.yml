@@ -16,19 +16,19 @@ permissions:
 
 jobs:
   build:
-    name: Compile HolyPython and build OS images
+    name: Compile HolyPython, build images and boot QEMU
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install build tools
+      - name: Install build and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm xorriso python3
+          sudo apt-get install -y nasm xorriso python3 qemu-system-x86
 
-      - name: Compile language, build and verify images
+      - name: Compile language, build images and run tests
         run: |
           make clean
           make all
@@ -37,11 +37,11 @@ jobs:
       - name: Upload bootable images and compiler outputs
         uses: actions/upload-artifact@v4
         with:
-          name: HolyPython-OS-v0.5-dev
+          name: HolyPython-OS-v0.6-dev
           path: |
             build/HolyPythonOS.iso
             build/HolyPythonOS.img
-            build/hp_program.asm
+            build/PROGRAM.HPX
             build/compiler-smoke.bin
           if-no-files-found: error
           retention-days: 30

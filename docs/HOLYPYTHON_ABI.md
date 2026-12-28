@@ -1,40 +1,30 @@
-# HolyPython Kernel API ABI — v0.5
+# HolyPython Kernel API ABI — v0.6
 
-HolyPython v0.5 calls the kernel's existing 16-bit Real Mode routines. Exported hp_ names are direct near-jump aliases: they do not convert arguments, save additional registers, create stack frames or switch segments.
+HolyPython programs are loaded into the kernel's 16-bit Real Mode segment at offset 0x8000. Program code and data therefore share the kernel's DS/CS segment. The stack remains the kernel stack at SS:SP near 1000:FFFE.
 
-All APIs use a normal 16-bit near CALL and return with RET. The kernel enters the program with CS, DS, ES and SS set to the kernel segment. Keep DS as the kernel data segment.
+Standalone HPX calls use software interrupt INT 80h. DI contains the API ID; other registers carry the API arguments. INT 80h dispatches to the existing driver routines and returns with IRET. DI is reserved for the API ID and must be treated as clobbered. Unknown IDs return with CF set.
 
-## VGA
+| ID | Source API | Arguments | Return / result |
+| ---: | --- | --- | --- |
+| 1 | hp_vga_set_mode | none | Direct VGA Mode 13h setup |
+| 2 | hp_vga_set_palette | none | Programs first 16 VGA DAC colors |
+| 3 | hp_vga_fill_rect | AX=x, BX=y, CX=width, DX=height, SI=color | Clipped rectangle fill |
+| 4 | hp_vga_put_pixel | AX=x, BX=y, SI=color | Bounded pixel write |
+| 5 | hp_vga_print_at | DH=row, DL=column, BL=foreground, DS:SI=NUL-terminated string | Draws 5×7 text in 8×8 cells |
+| 6 | hp_pit_get_ticks | none | DX:AX monotonic ticks, approximately 100 Hz |
+| 7 | hp_pit_get_seconds | none | DX:AX uptime seconds |
+| 8 | hp_pit_sleep_ticks | CX=ticks | Sleeps for CX ticks; 0 returns; max 65535 |
+| 9 | hp_keyboard_get_key | none | AH=0/AL=ASCII or AH=1/AL=extended code |
+| 10 | hp_keyboard_get_char | none | Blocks until ASCII; returns character in AL |
+| 11 | hp_keyboard_set_leds | AL=mask: bit0 Scroll, bit1 Num, bit2 Caps | CF clear on ACK; CF set on failure |
 
-| API | Inputs | Notes |
-| --- | --- | --- |
-| hp_vga_set_mode | none | Programs the kernel 320×200 VGA Mode 13h directly. |
-| hp_vga_set_palette | none | Programs the first 16 DAC palette entries. |
-| hp_vga_fill_rect | AX=x, BX=y, CX=width, DX=height, SI=color | Clipped rectangle fill. Preserves AX, BX, CX, DX, SI, DI and ES. |
-| hp_vga_put_pixel | AX=x, BX=y, SI=color | Ignores out-of-range coordinates. Preserves AX, BX, DX, DI, ES and SI. |
-| hp_vga_print_at | DH=row, DL=column, BL=foreground, DS:SI=NUL-terminated string | Uses the 5×7 font and 8×8 text cells. |
+VGA geometry is 320×200 pixels and 40×25 text cells. Text strings passed to hp_vga_print_at are stored in the running program's data area, which shares the kernel segment.
 
-fill_rect and put_pixel use pixel coordinates. print_at uses text-cell coordinates; the screen is 40 columns by 25 rows.
+## Calling convention and register effects
 
-## PIT timer
+The API layer is intentionally thin. It does not marshal arguments, allocate stack frames or switch segments. The program owns all register values except documented return values, DI (system-call number), and any registers clobbered by the called kernel routine.
 
-| API | Inputs | Return / notes |
-| --- | --- | --- |
-| hp_pit_get_ticks | none | Returns monotonic ticks in DX:AX, approximately 100 ticks per second. |
-| hp_pit_get_seconds | none | Returns uptime seconds in DX:AX since timer initialization. |
-| hp_pit_sleep_ticks | CX=ticks | Sleeps for CX ticks; zero returns immediately; maximum interval is 65,535 ticks. |
-
-Timer reads are atomic with respect to IRQ0. Uptime is not wall-clock time.
-
-## PS/2 keyboard
-
-| API | Inputs | Return / notes |
-| --- | --- | --- |
-| hp_keyboard_get_key | none | Blocks until an event. Returns AH=0, AL=ASCII or AH=1, AL=extended-key code. |
-| hp_keyboard_get_char | none | Blocks until ASCII is available; returns the character in AL and AH=0. |
-| hp_keyboard_set_leds | AL=mask | Bit 0 Scroll Lock, bit 1 Num Lock, bit 2 Caps Lock. Carry clear means ACK success; carry set means failure or timeout. |
-
-hp_keyboard_get_key and hp_keyboard_get_char may block. Extended navigation codes are defined in kernel/keyboard.asm. Function-key events currently return their Set-1 make code in AL when AH=1.
+hp_vga_fill_rect preserves AX, BX, CX, DX, SI, DI and ES. hp_vga_put_pixel preserves AX, BX, DX, DI, ES and SI. hp_vga_print_at uses DS:SI as the string pointer and preserves the caller's general-purpose registers after rendering. PIT read functions return DX:AX; keyboard functions return AX; the LED function reports status in CF.
 
 ## Example
 
@@ -45,10 +35,21 @@ hp_keyboard_get_key and hp_keyboard_get_char may block. Extended navigation code
         mov dx, 30
         mov si, 4
         call hp_vga_fill_rect
+
         mov cx, 50
         call hp_pit_sleep_ticks
         call hp_keyboard_get_char
         ret
     endproc
 
-The caller owns all register values and stack operations not explicitly performed by an API. This is not a general C calling convention.
+## HPX0 disk container
+
+The executable file starts with an 8-byte little-endian header:
+
+| Offset | Width | Meaning |
+| ---: | ---: | --- |
+| 0 | 4 | ASCII signature HPX0 |
+| 4 | 2 | Entry offset relative to load origin |
+| 6 | 2 | Code size in bytes |
+
+The v0.6 floppy image stores this header in LBA 128, and the code payload from LBA 129. Code loads at CS:8000, where CS is the kernel segment. The current boot image offers one fixed executable slot, not FAT12.

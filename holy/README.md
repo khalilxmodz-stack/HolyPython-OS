@@ -1,9 +1,16 @@
-# HolyPython Language
+# HolyPython
 
-HolyPython is the planned low-level systems language for HolyPython OS.
+HolyPython is the assembly-near low-level systems language of HolyPython OS. It targets 16-bit x86 Real Mode and prioritizes explicit registers, memory, segments, I/O and stack control.
 
-Its syntax will be close to Intel Assembly, while remaining a distinct language with a small grammar. The programmer owns memory layout and behavior: addresses, operand widths, segment selection, registers and stack operations remain explicit.
+The v0.6 development compiler includes:
+- Source-position-aware Lexer.
+- Structured Parser with nested if/else and while blocks.
+- calc arithmetic expressions and constant folding.
+- NASM 16-bit x86 backend.
+- Standalone HPX0 output with INT 80h kernel API calls.
+- A disk-loaded program demo started with the shell command RUN.
 
-The compiler must not add garbage collection, hidden heap allocation, implicit pointer relocation, automatic bounds checks for raw memory or hidden stack frames.
-
-Read the current design in ../docs/HOLYPYTHON_LANGUAGE.md. The compiler is not implemented yet.
+HolyPython is not Python-compatible and currently uses a host-side Python compiler plus NASM. It has no hidden heap, GC, generated stack frame or implicit return. See:
+- docs/HOLYPYTHON_LANGUAGE.md
+- docs/HOLYPYTHON_ABI.md
+- programs/demo.hp

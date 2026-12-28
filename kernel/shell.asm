@@ -210,8 +210,15 @@ shell_execute:
 .run:
     mov si, run_start_message
     call show_message
-    call hp_program_entry
+    call hp_load_program
+    jc .run_failed
+    mov bx, [hp_program_entry]
+    call bx
     mov si, run_done_message
+    call show_message
+    ret
+.run_failed:
+    mov si, run_error_message
     call show_message
     ret
 .halt:
@@ -318,7 +325,7 @@ cmd_run db "RUN", 0
 cmd_halt db "HALT", 0
 help_line_one db "COMMANDS: HELP ABOUT MEM TICKS", 0
 help_line_two db "TIME CLS COLOR RUN REBOOT HALT", 0
-about_line_one db "HOLYPYTHON OS v0.4-dev", 0
+about_line_one db "HOLYPYTHON OS v0.6-dev", 0
 about_line_two db "VGA DIRECT / PIT 100HZ / PS2 IRQ1", 0
 memory_line db "CONVENTIONAL MEMORY:", 0
 memory_unit db "KB AVAILABLE", 0
@@ -327,8 +334,9 @@ time_line db "UPTIME SECONDS:", 0
 cleared_message db "Screen cleared.", 0
 color_message db "Accent color changed.", 0
 reboot_message db "Rebooting...", 0
-run_start_message db "Running HolyPython program...", 0
-run_done_message db "HolyPython program returned.", 0
+run_start_message db "Loading PROGRAM.HPX from floppy...", 0
+run_done_message db "Program returned to shell.", 0
+run_error_message db "PROGRAM.HPX missing or invalid.", 0
 halted_message db "CPU halted.", 0
 empty_message db "Type HELP to list commands.", 0
 unknown_message db "Unknown command. Type HELP.", 0

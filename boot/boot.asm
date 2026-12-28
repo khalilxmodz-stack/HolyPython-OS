@@ -21,6 +21,7 @@ start:
     sti
 
     mov [boot_drive], dl
+    mov [0x0500], dl       ; retained for the kernel disk-program loader
     mov si, boot_message
     call print_string
 

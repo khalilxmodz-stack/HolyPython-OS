@@ -20,32 +20,31 @@
 ## v0.4 — Hardware ownership
 - [x] Direct VGA Mode 13h register programming
 - [x] Direct framebuffer text renderer with built-in 5x7 font
-- [x] No BIOS INT 10h for graphics or text output
-- [x] PS/2 keyboard Caps/Num/Scroll LEDs with ACK/RESEND handling
-- [x] Extended-key event API for navigation/function keys
-- [x] PIT whole-second uptime API and sleep-by-ticks API
-- [ ] QEMU visual and interactive smoke test
-- [ ] Full keypad mapping and international layouts
+- [x] PS/2 keyboard lock LEDs and extended-key events
+- [x] PIT whole-second uptime and sleep API
 
 ## v0.5 — HolyPython compiler prototype
-- [x] First assembly-near grammar and .hp source convention
-- [x] Lexer/tokenizer with line and column diagnostics
-- [x] Parser for procedures, constants, explicit data, labels and instructions
-- [x] NASM-compatible 16-bit source backend
-- [x] NASM flat-binary output path for standalone programs
-- [x] Kernel API aliases for VGA, PIT and keyboard
-- [x] Compile-time linked demo and shell RUN command
-- [x] Compiler unit tests and machine-code opcode checks in CI
-- [ ] QEMU test of the integrated RUN demo
+- [x] Assembly-near grammar, Lexer, Parser and NASM backend
+- [x] Compiler unit tests and real 16-bit x86 opcode checks
+- [x] VGA/PIT/keyboard integration
 
-## v0.6 — Native execution
-- [ ] Flat binary layout and explicit load addresses
-- [ ] HolyPython program loader
-- [ ] Explicit entry-point and memory-map model
-- [ ] Controlled kernel/program handoff
-- [ ] More complete instruction and expression validation
+## v0.6 — Control flow and executable loader
+- [x] if / else / endif and while / endwhile
+- [x] calc arithmetic expressions and constant folding
+- [x] HPX0 standalone executable container
+- [x] INT 80h kernel API dispatcher
+- [x] BIOS sector loader from reserved floppy slot
+- [x] RUN loads an external PROGRAM.HPX instead of an in-kernel demo
+- [ ] QEMU end-to-end test: boot, RUN, keyboard and VGA screenshot
+
+## v0.7 — Storage and runtime
+- [ ] FAT12 filesystem and multiple named HPX files
+- [ ] Directory listing, file selection and program loading
+- [ ] Program memory map and safer return/unload path
+- [ ] Arithmetic expressions with more than one register operator
+- [ ] Signed comparisons and break/continue
 
 ## v1.0 — Integrated environment
-- [ ] HolyPython editor and syntax highlighting
+- [ ] Native editor and syntax highlighting
 - [ ] Filesystem and storage driver
-- [ ] More device drivers and documentation
+- [ ] Expanded device drivers and toolchain

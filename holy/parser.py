@@ -1,11 +1,11 @@
-"""Parser and structural validator for HolyPython v0.5 syntax."""
+"""Parser and structural validator for HolyPython v0.6 syntax."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
 
-from .lexer import Token, HolyPythonLexError, split_lines, tokenize
+from .lexer import HolyPythonLexError, Token, split_lines, tokenize
 
 
 class HolyPythonParseError(ValueError):
@@ -45,11 +45,14 @@ INSTRUCTIONS = {
 }
 DIRECTIVES = {"bits", "org", "section", "db", "dw", "dd", "resb", "resw", "equ", "align"}
 DATA_TYPES = {"u8": "db", "u16": "dw", "u32": "dd"}
+GPR16 = {"ax", "bx", "cx", "dx", "si", "di", "bp"}
 KNOWN_HP_APIS = {
     "hp_vga_set_mode", "hp_vga_set_palette", "hp_vga_fill_rect", "hp_vga_put_pixel",
     "hp_vga_print_at", "hp_pit_get_ticks", "hp_pit_get_seconds", "hp_pit_sleep_ticks",
     "hp_keyboard_get_key", "hp_keyboard_get_char", "hp_keyboard_set_leds",
 }
+_CONDITION = re.compile(r"^(.+?)\s*(==|!=|<=|>=|<|>)\s*(.+?)$")
+_CALC = re.compile(r"^calc\s+(ax|bx|cx|dx|si|di|bp)\s*=\s*(.+)$", re.IGNORECASE)
 
 
 def _source_slice(source_line: str, first: Token, last: Token) -> str:
@@ -75,6 +78,23 @@ def _validate_balanced(tokens: list[Token]) -> None:
         raise HolyPythonParseError(f"missing {expected!r}", token.line, token.column)
 
 
+def _validate_condition(text: str, line: int, column: int) -> str:
+    match = _CONDITION.match(text.strip())
+    if not match:
+        raise HolyPythonParseError(
+            "condition must be: operand ==|!=|<|<=|>|>= operand", line, column
+        )
+    left, operator, right = (part.strip() for part in match.groups())
+    if not left or not right or "," in left or "," in right:
+        raise HolyPythonParseError("invalid condition operands", line, column)
+    memory_left = re.fullmatch(r"(?:(?:byte|word|dword)\s+)?\[[^\]]+\]", left, re.IGNORECASE) is not None
+    register_left = re.fullmatch(r"(?:ax|bx|cx|dx|si|di|bp|sp|al|ah|bl|bh|cl|ch|dl|dh)", left, re.IGNORECASE) is not None
+    symbol_left = re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", left) is not None
+    if not (memory_left or register_left or symbol_left):
+        raise HolyPythonParseError("left comparison operand must be a register or memory operand", line, column)
+    return f"{left} {operator} {right}"
+
+
 def parse(source: str) -> Program:
     try:
         token_lines = split_lines(tokenize(source))
@@ -85,6 +105,7 @@ def parse(source: str) -> Program:
     statements: list[Statement] = []
     current_proc: str | None = None
     defined_labels: set[str] = set()
+    control_stack: list[dict[str, object]] = []
     has_main = False
 
     for tokens in token_lines:
@@ -137,8 +158,8 @@ def parse(source: str) -> Program:
             name = tokens[1].value
             if name in defined_labels:
                 raise HolyPythonParseError(f"duplicate procedure {name!r}", line_no, tokens[1].column)
-            defined_labels.add(name)
             current_proc = name
+            defined_labels.add(name)
             has_main = has_main or name == "main"
             statements.append(Statement("proc", line_no, name=name))
             continue
@@ -148,8 +169,52 @@ def parse(source: str) -> Program:
                 raise HolyPythonParseError("endproc takes no operands", line_no, tokens[0].column)
             if current_proc is None:
                 raise HolyPythonParseError("endproc without a matching proc", line_no, tokens[0].column)
+            if control_stack:
+                raise HolyPythonParseError("all if/while blocks must close before endproc", line_no, tokens[0].column)
             statements.append(Statement("endproc", line_no, name=current_proc))
             current_proc = None
+            continue
+
+        if first == "calc":
+            match = _CALC.match(source_line.strip())
+            if not match:
+                raise HolyPythonParseError("expected: calc REGISTER = arithmetic-expression", line_no, tokens[0].column)
+            destination, expression = match.groups()
+            if not expression.strip():
+                raise HolyPythonParseError("arithmetic expression is empty", line_no, tokens[0].column)
+            statements.append(Statement("calc", line_no, text=expression.strip(), name=destination.lower()))
+            continue
+
+        if first in ("if", "while"):
+            if current_proc is None:
+                raise HolyPythonParseError(f"{first} is only valid inside a procedure", line_no, tokens[0].column)
+            condition_text = source_line.strip()[len(first):].strip()
+            condition_text = _validate_condition(condition_text, line_no, tokens[0].column)
+            statements.append(Statement(first, line_no, text=condition_text))
+            control_stack.append({"kind": first, "line": line_no, "else": False})
+            continue
+
+        if first == "else":
+            if len(tokens) != 1 or not control_stack or control_stack[-1]["kind"] != "if":
+                raise HolyPythonParseError("else without a matching if", line_no, tokens[0].column)
+            if control_stack[-1]["else"]:
+                raise HolyPythonParseError("an if block can contain only one else", line_no, tokens[0].column)
+            control_stack[-1]["else"] = True
+            statements.append(Statement("else", line_no))
+            continue
+
+        if first == "endif":
+            if len(tokens) != 1 or not control_stack or control_stack[-1]["kind"] != "if":
+                raise HolyPythonParseError("endif without a matching if", line_no, tokens[0].column)
+            control_stack.pop()
+            statements.append(Statement("endif", line_no))
+            continue
+
+        if first == "endwhile":
+            if len(tokens) != 1 or not control_stack or control_stack[-1]["kind"] != "while":
+                raise HolyPythonParseError("endwhile without a matching while", line_no, tokens[0].column)
+            control_stack.pop()
+            statements.append(Statement("endwhile", line_no))
             continue
 
         if first in ("extern", "global"):
@@ -177,12 +242,14 @@ def parse(source: str) -> Program:
             raise HolyPythonParseError(f"{first} does not take operands in this compiler version", line_no, operands[0].column)
         if first not in no_operand and not operands:
             raise HolyPythonParseError(f"{first} requires an operand", line_no, tokens[0].column)
-
         statements.append(Statement("instruction", line_no, text=_source_slice(source_line, tokens[0], tokens[-1])))
 
     if current_proc is not None:
         line_no = statements[-1].line if statements else 1
         raise HolyPythonParseError(f"procedure {current_proc!r} is missing endproc", line_no)
+    if control_stack:
+        block = control_stack[-1]
+        raise HolyPythonParseError(f"{block['kind']} block is missing its closing directive", int(block["line"]))
     if not statements:
         raise HolyPythonParseError("source file is empty", 1, 1)
     return Program(tuple(statements), has_main)

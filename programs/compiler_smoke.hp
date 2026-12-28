@@ -1,4 +1,4 @@
-; Small standalone compiler smoke test; no kernel symbols are needed.
+; Flat-binary opcode verification program.
 proc main
     mov ax, 0x1234
     mov bx, 0x0010

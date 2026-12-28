@@ -1,35 +1,36 @@
 NASM ?= nasm
 PYTHON ?= python3
 XORRISO ?= xorriso
+QEMU ?= qemu-system-i386
 
 BUILD_DIR := build
 BOOT_BIN := $(BUILD_DIR)/boot.bin
 KERNEL_BIN := $(BUILD_DIR)/kernel.bin
-HP_ASM := $(BUILD_DIR)/hp_program.asm
+HPX_FILE := $(BUILD_DIR)/PROGRAM.HPX
 HP_SMOKE_BIN := $(BUILD_DIR)/compiler-smoke.bin
 FLOPPY_IMG := $(BUILD_DIR)/HolyPythonOS.img
 ISO_IMAGE := $(BUILD_DIR)/HolyPythonOS.iso
 ISO_ROOT := $(BUILD_DIR)/iso
 
-.PHONY: all image iso check clean compiler-test
+.PHONY: all image iso check clean compiler-test qemu-test
 
 all: iso
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(HP_ASM): programs/demo.hp holy/__init__.py holy/lexer.py holy/parser.py holy/compiler.py holy/hpcc.py | $(BUILD_DIR)
-	$(PYTHON) -m holy.hpcc $< -o $@ --require-main
+$(HPX_FILE): programs/demo.hp holy/__init__.py holy/lexer.py holy/parser.py holy/compiler.py holy/hpcc.py | $(BUILD_DIR)
+	$(PYTHON) -m holy.hpcc $< -o $@ --emit hpx --require-main --nasm $(NASM)
 
-$(KERNEL_BIN): kernel/kernel.asm kernel/timer.asm kernel/keyboard.asm kernel/shell.asm kernel/holy_api.asm graphics/vga.asm graphics/font5x7.asm $(HP_ASM) | $(BUILD_DIR)
+$(KERNEL_BIN): kernel/kernel.asm kernel/timer.asm kernel/keyboard.asm kernel/shell.asm kernel/loader.asm kernel/syscall.asm graphics/vga.asm graphics/font5x7.asm | $(BUILD_DIR)
 	$(NASM) -f bin -I . -o $@ kernel/kernel.asm
 
 $(BOOT_BIN): boot/boot.asm $(KERNEL_BIN) | $(BUILD_DIR)
 	@sectors=$$($(PYTHON) -c 'import os; print((os.path.getsize("$(KERNEL_BIN)") + 511) // 512)'); \
 	$(NASM) -f bin -D KERNEL_SECTORS=$$sectors -o $@ boot/boot.asm
 
-$(FLOPPY_IMG): $(BOOT_BIN) $(KERNEL_BIN) scripts/make_image.py
-	$(PYTHON) scripts/make_image.py --boot $(BOOT_BIN) --kernel $(KERNEL_BIN) --output $@
+$(FLOPPY_IMG): $(BOOT_BIN) $(KERNEL_BIN) $(HPX_FILE) scripts/make_image.py
+	$(PYTHON) scripts/make_image.py --boot $(BOOT_BIN) --kernel $(KERNEL_BIN) --program $(HPX_FILE) --output $@
 
 image: $(FLOPPY_IMG)
 
@@ -49,7 +50,10 @@ compiler-test: $(HP_SMOKE_BIN)
 	$(PYTHON) -m unittest discover -s holy/tests -v
 	$(PYTHON) scripts/verify_compiler.py $(HP_SMOKE_BIN)
 
-check: $(ISO_IMAGE) compiler-test
+qemu-test: $(FLOPPY_IMG)
+	$(PYTHON) scripts/qemu_smoke.py --image $(FLOPPY_IMG) --qemu $(QEMU)
+
+check: $(ISO_IMAGE) compiler-test qemu-test
 	$(PYTHON) scripts/verify_image.py
 
 clean:
