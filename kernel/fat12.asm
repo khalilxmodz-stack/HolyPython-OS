@@ -102,22 +102,25 @@ fat12_ensure_ready:
 ; AX=LBA, ES:BX=destination. Uses the standard 18-sector, 2-head floppy map.
 ; Preserves AX/BX/CX/DX and returns the BIOS carry flag.
 hp_disk_read_lba:
+    ; BP is scratch for DIV so the caller's ES:BX DMA buffer address survives.
     push ax
     push bx
     push cx
     push dx
-    mov bx, 18
+    push bp
+    mov bp, 18
     xor dx, dx
-    div bx
+    div bp
     mov cl, dl
     inc cl
     xor dx, dx
-    mov bx, 2
-    div bx
+    mov bp, 2
+    div bp
     mov ch, al
     mov dh, dl
     mov dl, [hp_boot_drive]
     call hp_disk_read_sector
+    pop bp
     pop dx
     pop cx
     pop bx
