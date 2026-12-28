@@ -207,7 +207,21 @@ shell_execute:
     call show_message
     ret
 .dir:
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'S'
+    out dx, al
+    pop dx
+    pop ax
     call fat12_list_files
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'T'
+    out dx, al
+    pop dx
+    pop ax
     jc .filesystem_error
     ret
 .run_list:

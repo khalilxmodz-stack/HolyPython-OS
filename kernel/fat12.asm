@@ -17,6 +17,13 @@ FAT12_MAX_LISTED equ 10
 ; Initialize/cache FAT1 and the fixed root directory into safe low memory.
 ; Returns CF=0 on success.
 fat12_ensure_ready:
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'A'
+    out dx, al
+    pop dx
+    pop ax
     cmp byte [fat12_ready], 1
     je .ready
     push ax
@@ -30,6 +37,13 @@ fat12_ensure_ready:
     mov cx, FAT12_FAT_SECTORS
     call fat12_read_sectors
     jc .failed
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'B'
+    out dx, al
+    pop dx
+    pop ax
     xor ax, ax
     mov es, ax
     cmp byte [es:FAT12_FAT_BUFFER], 0xF0
@@ -38,6 +52,13 @@ fat12_ensure_ready:
     jne .failed
     cmp byte [es:FAT12_FAT_BUFFER + 2], 0xFF
     jne .failed
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'C'
+    out dx, al
+    pop dx
+    pop ax
 
     xor ax, ax
     mov es, ax
@@ -46,6 +67,13 @@ fat12_ensure_ready:
     mov cx, FAT12_ROOT_SECTORS
     call fat12_read_sectors
     jc .failed
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'D'
+    out dx, al
+    pop dx
+    pop ax
     mov byte [fat12_ready], 1
     pop es
     pop cx
@@ -54,6 +82,13 @@ fat12_ensure_ready:
     clc
     ret
 .failed:
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'X'
+    out dx, al
+    pop dx
+    pop ax
     pop es
     pop cx
     pop bx
@@ -92,6 +127,13 @@ hp_disk_read_lba:
 ; AX=start LBA, CX=sector count, ES:BX=destination (contiguous memory).
 fat12_read_sectors:
     push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, '1'
+    out dx, al
+    pop dx
+    pop ax
+    push ax
     push bx
     push cx
     push dx
@@ -116,6 +158,13 @@ fat12_read_sectors:
     dec word [fat12_io_remaining]
     jmp .read_next
 .success:
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, '2'
+    out dx, al
+    pop dx
+    pop ax
     pop es
     pop dx
     pop cx

@@ -147,6 +147,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
         raise RuntimeError(f"Missing floppy image: {image}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    debugcon_path = output_dir / "qemu-debugcon.log"
     with tempfile.TemporaryDirectory(prefix="holypython-fat12-qemu-") as temp_dir:
         monitor_path = str(Path(temp_dir) / "monitor.sock")
         command = [
@@ -157,6 +158,8 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             "-boot", "order=a",
             "-vnc", "127.0.0.1:0",
             "-monitor", f"unix:{monitor_path},server=on,wait=off",
+            "-debugcon", f"file:{debugcon_path.resolve()}",
+            "-global", "isa-debugcon.iobase=0xe9",
             "-no-reboot",
             "-no-shutdown",
         ]
@@ -206,6 +209,7 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
                     + "CPU: " + registers[-900:].replace("\\n", " | ")
                     + " Root buffer: " + debug_head[-500:].replace("\\n", " | ")
                     + " FAT buffer: " + debug_fat[-300:].replace("\\n", " | ")
+                    + " DebugCon: " + repr(debugcon_path.read_text(errors="replace") if debugcon_path.exists() else "missing")
                 )
 
             _send_command(connection, "RUN DEMO")
