@@ -18,6 +18,13 @@ hp_loader_init:
 ; CF=0 and hp_program_entry set on success; CF=1 on invalid file/disk error.
 hp_load_program:
     push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'U'
+    out dx, al
+    pop dx
+    pop ax
+    push ax
     push bx
     push cx
     push dx
@@ -30,6 +37,13 @@ hp_load_program:
 
     call fat12_find_file
     jc .load_failed
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'F'
+    out dx, al
+    pop dx
+    pop ax
     mov ax, [hp_file_size]
     cmp ax, 9
     jb .load_failed
@@ -57,6 +71,13 @@ hp_load_program:
     mov es, dx
     call hp_disk_read_lba
     jc .load_failed
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'D'
+    out dx, al
+    pop dx
+    pop ax
 
     add word [hp_load_offset], 512
     dec word [hp_sectors_remaining]
@@ -97,6 +118,13 @@ hp_load_program:
     jae .load_failed
     add dx, HP_PROGRAM_OFFSET
     mov [hp_program_entry], dx
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'V'
+    out dx, al
+    pop dx
+    pop ax
 
     pop es
     pop ds
@@ -109,6 +137,13 @@ hp_load_program:
     clc
     ret
 .load_failed:
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'X'
+    out dx, al
+    pop dx
+    pop ax
     pop es
     pop ds
     pop di

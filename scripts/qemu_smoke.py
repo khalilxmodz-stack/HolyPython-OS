@@ -38,7 +38,7 @@ def _send_key(connection: socket.socket, key: str) -> None:
     response = _monitor_command(connection, f"sendkey {key} 100")
     if "unknown key" in response.lower() or "invalid" in response.lower():
         raise RuntimeError(f"QEMU rejected key {key!r}: {response}")
-    time.sleep(0.22 if key == "ret" else 0.14)
+    time.sleep(0.55 if key == "ret" else 0.28)
 
 
 def _send_command(connection: socket.socket, command: str) -> None:
@@ -53,6 +53,7 @@ def _send_command(connection: socket.socket, command: str) -> None:
             _send_key(connection, "dot")
         else:
             raise ValueError(f"Unsupported QEMU test character: {char!r}")
+    time.sleep(0.35)
     _send_key(connection, "ret")
 
 
