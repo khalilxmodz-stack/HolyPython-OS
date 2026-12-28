@@ -8,6 +8,7 @@ hp_editor_run:
     push dx
     push si
     push di
+    push es
     mov ax, [fat12_work_size]
     cmp ax, HP_EDITOR_MAX
     ja .too_large
@@ -154,6 +155,7 @@ hp_editor_run:
     call hp_editor_render
     jmp .input
 .exit:
+    pop es
     pop di
     pop si
     pop dx
@@ -163,6 +165,7 @@ hp_editor_run:
     clc
     ret
 .too_large:
+    pop es
     pop di
     pop si
     pop dx

@@ -81,7 +81,7 @@ On Debian/Ubuntu:
     make all
     make check
 
-The build compiles every programs/*.hp source except the compiler-only smoke source into a separate HPX file under build/programs/, then writes all executables into FAT12. make check validates both FAT copies, root entries, file sizes and cluster chains, tests the compiler, and boots QEMU. The integration test enters DIR, runs DEMO, tests VGA/PIT/keyboard interaction, then runs HELLO from a second FAT12 file whose payload spans multiple clusters.
+The build compiles every programs/*.hp source except the compiler-only smoke source into a separate HPX file under build/programs/, then writes all executables into FAT12. make check validates both FAT copies, root entries, file sizes and cluster chains, tests the compiler, and boots QEMU. The integration test enters DIR, runs DEMO, tests VGA/PIT/keyboard interaction, then runs HELLO from a second FAT12 file whose payload spans multiple clusters. It also creates and deletes an empty file, types a small .HP source program in the resident editor, saves it with Ctrl+S, copies it, deletes the original, then validates the copied bytes directly from the FAT12 image after QEMU exits.
 
 Outputs:
 

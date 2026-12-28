@@ -25,8 +25,7 @@ jobs:
 
       - name: Install build and emulator tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y nasm xorriso python3 qemu-system-x86
+          sudo apt-get install -y --no-install-recommends nasm xorriso python3 qemu-system-x86
 
       - name: Compile language, build images and run tests
         run: |

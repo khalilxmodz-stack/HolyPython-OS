@@ -140,6 +140,58 @@ def _capture(connection: socket.socket, path: Path) -> bytes:
     return path.read_bytes()
 
 
+
+def _read_fat12_file(image_path: Path, filename: str) -> bytes | None:
+    """Read one short-name file from a FAT12 image after QEMU has shut down."""
+    image = image_path.read_bytes()
+    fat = image[64 * 512 : 73 * 512]
+    root = image[82 * 512 : 96 * 512]
+    stem, suffix = filename.upper().split(".", 1)
+    target = stem.encode("ascii").ljust(8, b" ") + suffix.encode("ascii").ljust(3, b" ")
+    for offset in range(0, len(root), 32):
+        entry = root[offset : offset + 32]
+        if entry[0] == 0:
+            break
+        if entry[0] == 0xE5 or entry[11] == 0x0F or entry[11] & 0x18:
+            continue
+        if entry[:11] != target:
+            continue
+        size = int.from_bytes(entry[28:32], "little")
+        cluster = int.from_bytes(entry[26:28], "little")
+        result = bytearray()
+        seen: set[int] = set()
+        while len(result) < size:
+            if cluster < 2 or cluster >= 2786 or cluster in seen:
+                raise RuntimeError(f"{filename}: invalid/cyclic cluster {cluster}")
+            seen.add(cluster)
+            lba = 96 + cluster - 2
+            result.extend(image[lba * 512 : (lba + 1) * 512])
+            fat_offset = cluster + cluster // 2
+            packed = fat[fat_offset] | (fat[fat_offset + 1] << 8)
+            next_cluster = (packed >> 4) & 0x0FFF if cluster & 1 else packed & 0x0FFF
+            if len(result) < size:
+                if next_cluster >= 0xFF8 or next_cluster < 2:
+                    raise RuntimeError(f"{filename}: cluster chain ended early")
+                cluster = next_cluster
+        return bytes(result[:size])
+    return None
+
+
+def _type_editor_source(connection: socket.socket, source: str) -> None:
+    for char in source:
+        if char == "\n":
+            _send_key(connection, "ret")
+        elif char == " ":
+            _send_key(connection, "spc")
+        elif "a" <= char <= "z":
+            _send_key(connection, char)
+        elif "A" <= char <= "Z":
+            _send_key(connection, "shift-" + char.lower())
+        else:
+            raise ValueError(f"Unsupported editor test character: {char!r}")
+
+
+
 def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
     executable = shutil.which(qemu)
     if executable is None:
@@ -204,9 +256,9 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
                 debug_fat = _monitor_command(connection, "xp /16bx 0x0600")
                 raise RuntimeError(
                     f"DIR did not redraw its FAT12 listing area (changed pixels={changed}). "
-                    + "CPU: " + registers[-900:].replace("\\n", " | ")
-                    + " Root buffer: " + debug_head[-500:].replace("\\n", " | ")
-                    + " FAT buffer: " + debug_fat[-300:].replace("\\n", " | ")
+                    + "CPU: " + registers[-900:].replace("\n", " | ")
+                    + " Root buffer: " + debug_head[-500:].replace("\n", " | ")
+                    + " FAT buffer: " + debug_fat[-300:].replace("\n", " | ")
                 )
 
             _send_command(connection, "RUN DEMO")
@@ -241,6 +293,20 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             print("PASS: DIR read the FAT12 root and displayed several HPX files")
             print("PASS: RUN DEMO loaded an HPX cluster chain and used VGA/PIT/keyboard")
             print("PASS: RUN HELLO selected and executed a second FAT12 file")
+
+            _send_command(connection, "CREATE TEMP.HP")
+            _send_command(connection, "DEL TEMP.HP")
+            _send_command(connection, "EDIT SELF.HP")
+            time.sleep(0.8)
+            expected_source = "proc main\nret\nendproc\n"
+            _type_editor_source(connection, expected_source)
+            _send_key(connection, "ctrl-s")
+            time.sleep(0.8)
+            _send_key(connection, "esc")
+            time.sleep(0.6)
+            _send_command(connection, "COPY SELF.HP CPY.HP")
+            _send_command(connection, "DEL SELF.HP")
+            print("PASS: CREATE/DEL and native .HP editor save/COPY/DEL commands accepted")
         finally:
             if connection is not None:
                 try:
@@ -253,6 +319,16 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=3)
+
+        copied = _read_fat12_file(image, "CPY.HP")
+        expected_source = b"proc main\r\nret\r\nendproc\r\n"
+        if copied != expected_source:
+            raise RuntimeError(f"Native editor/COPY content mismatch: {copied!r}")
+        if _read_fat12_file(image, "SELF.HP") is not None:
+            raise RuntimeError("DEL did not remove SELF.HP from the FAT12 root")
+        if _read_fat12_file(image, "TEMP.HP") is not None:
+            raise RuntimeError("CREATE/DEL did not remove TEMP.HP from the FAT12 root")
+        print("PASS: FAT12 persisted editor source, independent copy and deleted entries")
 
 
 def main() -> int:

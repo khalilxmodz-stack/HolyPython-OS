@@ -1,4 +1,4 @@
-# HolyPython OS Architecture — v0.7
+# HolyPython OS Architecture — v0.8
 
 ## Boot and reserved memory
 
