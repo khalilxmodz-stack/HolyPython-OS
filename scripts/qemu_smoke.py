@@ -327,6 +327,12 @@ def run_smoke(image: Path, qemu: str, output_dir: Path) -> None:
             dir_after_edit = _capture(connection, output_dir / "qemu-editor-dir.ppm")
             _send_command(connection, "COPY SELF.HP CPY.HP")
             _send_command(connection, "DEL SELF.HP")
+            time.sleep(0.5)
+            delete_screen = _capture(connection, output_dir / "qemu-editor-delete.ppm")
+            delete_root = _monitor_command(connection, "xp /64bx 0x1800")
+            delete_fat = _monitor_command(connection, "xp /16bx 0x0600")
+            print("POST-DELETE ROOT: " + delete_root[-1900:].replace("\\n", " | "))
+            print("POST-DELETE FAT: " + delete_fat[-800:].replace("\\n", " | "))
             print("PASS: CREATE/DEL and native .HP editor save/COPY/DEL commands accepted")
         finally:
             if connection is not None:
