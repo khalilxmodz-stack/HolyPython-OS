@@ -2,43 +2,51 @@
 
 **Think Low. Code Native. Run on Metal.**
 
-HolyPython OS is an experimental 16-bit x86 operating-system project. The v0.4 development build uses a BIOS bootloader, then takes direct control of VGA hardware, the PIT timer and the PS/2 keyboard through x86 I/O ports and interrupt handlers.
+HolyPython OS is an experimental 16-bit x86 Real Mode operating system. The v0.5-dev build combines a BIOS bootloader and compact kernel with direct VGA hardware control, a 100 Hz PIT timer, an interrupt-driven PS/2 keyboard and the first working HolyPython compiler pipeline.
 
-> **Current status:** v0.4 development foundation. VGA Mode 13h setup and text rendering are performed by the kernel without BIOS video interrupts. IRQ0 provides a 100 Hz timebase, and IRQ1 provides buffered PS/2 keyboard input with lock LEDs and extended-key events.
+## Current status
 
-## Kernel features
+- 16-bit x86 Real Mode kernel with a 56 KiB kernel-size limit.
+- VGA Mode 13h configured directly through hardware registers; the kernel renderer does not use BIOS INT 10h.
+- Built-in 5×7 font and direct 320×200 framebuffer drawing.
+- PIT IRQ0 at approximately 100 Hz with tick, uptime and sleep APIs.
+- IRQ1 PS/2 keyboard ring buffer, ASCII/extended-key events and lock LEDs.
+- HolyPython v0.5 compiler prototype: Lexer, Parser, NASM source backend and flat x86 binary output.
+- HolyPython programs can call explicit kernel VGA, PIT and keyboard APIs.
+- The programs/demo.hp sample is compiled into the kernel; enter RUN in the shell to execute it.
 
-- 16-bit x86 BIOS boot sector and Real Mode kernel.
-- Kernel loaded from a 1.44 MB floppy image using BIOS CHS reads, with up to three attempts per sector.
-- VGA Mode 13h programmed directly through Sequencer, CRTC, Graphics Controller and Attribute Controller registers.
-- Direct 320×200 framebuffer at A000:0000.
-- Built-in 5×7 font; text output does not call BIOS INT 10h.
-- 16-color system palette programmed through the VGA DAC.
-- Bounds-checked pixel writes and clipped rectangle drawing.
-- 8253/8254 PIT channel 0 at approximately 100 Hz.
-- IRQ0 monotonic 32-bit tick counter and whole-second uptime counter.
-- PIT API: **pit_init**, **pit_get_ticks**, **pit_get_seconds**, **pit_sleep_ticks**.
-- Original BIOS INT 08h timer handler chained at its original rate to preserve BIOS timekeeping.
-- IRQ1 PS/2 Set-1 keyboard input with a 32-byte ring buffer.
-- Shift, Ctrl, Alt, Caps Lock, Num Lock and Scroll Lock state.
-- PS/2 keyboard LEDs updated with command 0xED and IRQ-driven ACK/RESEND handling.
-- Extended-key events for arrows, Home, End, Insert, Delete, Page Up/Down and function keys.
-- Shell no longer uses BIOS INT 16h or BIOS INT 10h for keyboard and text I/O.
-- Structural validation of floppy, ISO 9660 and El Torito images.
+## HolyPython compiler
+
+HolyPython is an assembly-near systems language, not Python-compatible. The host compiler is written in Python 3 and uses NASM for final 16-bit x86 instruction encoding.
+
+    # Generate readable NASM source
+    python3 -m holy.hpcc programs/demo.hp -o build/demo.asm --require-main
+
+    # Emit a standalone flat 16-bit x86 binary (requires NASM)
+    python3 -m holy.hpcc programs/compiler_smoke.hp -o build/smoke.bin --emit bin --require-main
+
+The compiler understands const, explicit data, proc/endproc, labels, a documented 8086-oriented instruction subset and selected NASM directives. It does not insert a prologue, epilogue, stack frame, heap allocation or hidden runtime code. The programmer writes register setup, memory access, CALL, RET and stack operations explicitly.
+
+Kernel API names use hp_vga_*, hp_pit_* and hp_keyboard_*. They use documented register arguments rather than an implicit C ABI. See docs/HOLYPYTHON_LANGUAGE.md and docs/HOLYPYTHON_ABI.md.
+
+The compiler is not self-hosting yet. The integrated demo is compiled at build time and linked into the kernel image; a general filesystem-based program loader is planned for a later milestone.
 
 ## Shell commands
 
 | Command | Action |
 | --- | --- |
-| **HELP** | Show available commands |
-| **ABOUT** | Show architecture information |
-| **MEM** | BIOS-reported conventional memory |
-| **TICKS** | Show total PIT ticks |
-| **TIME** | Show whole seconds since timer initialization |
-| **CLS** | Redraw the system screen |
-| **COLOR** | Cycle the header accent color |
-| **REBOOT** | Reboot through BIOS |
-| **HALT** | Halt the CPU |
+| HELP | Show available commands |
+| ABOUT | Show architecture information |
+| MEM | BIOS-reported conventional memory |
+| TICKS | Show total PIT ticks |
+| TIME | Show uptime seconds since timer initialization |
+| CLS | Redraw the system screen |
+| COLOR | Cycle the header accent color |
+| RUN | Execute the HolyPython demo compiled into the kernel |
+| REBOOT | Reboot through BIOS |
+| HALT | Halt the CPU |
+
+The RUN demonstration draws a rectangle and text through VGA, sleeps via PIT ticks, then waits for one keyboard character and displays it.
 
 ## Build
 
@@ -50,56 +58,31 @@ On Debian/Ubuntu:
     make all
     make check
 
-Output:
+make check runs the Lexer/Parser/compiler unit tests, builds a standalone x86 machine-code smoke binary, checks selected instruction encodings, and validates the floppy/ISO structure and linked HolyPython demo.
 
-- **build/HolyPythonOS.img** — 1.44 MB BIOS floppy image.
-- **build/HolyPythonOS.iso** — ISO with an El Torito floppy-emulation boot image.
+Outputs:
 
-The kernel is limited to 56 KiB, leaving 8 KiB initial stack headroom.
+- build/HolyPythonOS.img — 1.44 MB BIOS floppy image.
+- build/HolyPythonOS.iso — ISO with an El Torito floppy-emulation boot image.
+- build/hp_program.asm — generated NASM source for the integrated program.
+- build/compiler-smoke.bin — standalone machine-code smoke test.
 
 ## Run with QEMU
 
     qemu-system-i386 -drive format=raw,file=build/HolyPythonOS.img,if=floppy
 
-Or:
+Or boot the ISO:
 
     qemu-system-i386 -cdrom build/HolyPythonOS.iso -boot d
 
-Use **TIME** and **TICKS** to inspect the PIT API. Press Caps Lock, Num Lock or Scroll Lock to update keyboard LEDs. Arrow and navigation keys are exposed as extended events by keyboard_get_key; the basic shell currently consumes ASCII through keyboard_get_char.
+At the shell, type RUN, then press a character when the HolyPython demo asks for keyboard input. QEMU runtime interaction is not yet part of CI; current automated checks verify compilation and image structure, not a completed visual/hardware boot test.
 
-## Hardware ownership
+## Architecture notes
 
-The bootloader still uses legacy BIOS disk services to load the kernel. Once the kernel starts, VGA setup, palette, drawing and text rendering use direct VGA registers and framebuffer memory. The keyboard driver owns IRQ1/INT 09h and does not use BIOS INT 16h. The timer driver owns IRQ0/INT 08h and chains the original BIOS handler fractionally to retain BIOS clock cadence.
+The bootloader still uses BIOS INT 13h to load the kernel and prints its initial boot message with BIOS INT 10h. After the kernel starts, VGA mode setup, palette, drawing and text output use direct VGA registers/framebuffer. The keyboard driver owns IRQ1/INT 09h and does not use BIOS INT 16h. The PIT driver owns IRQ0/INT 08h and fractionally chains the BIOS timer handler to retain BIOS clock cadence.
 
-The PIC remains in its BIOS legacy mapping. The target keyboard is a legacy PS/2 controller with Set-1-compatible scan codes. This remains an experimental Real Mode single-kernel system without paging, protected-mode isolation, a filesystem or USB drivers.
-
-## HolyPython language direction
-
-**HolyPython** is the planned low-level systems language for the project. Its syntax should be close to Intel Assembly, but with a small set of consistent language constructs and its own grammar. The programmer has complete explicit control over memory addresses, data widths, segments, registers and stack behavior.
-
-HolyPython will not insert garbage collection, hidden heap allocations, automatic pointer relocation, implicit bounds checks on raw memory operations or hidden stack frames. The compiler must preserve explicit memory operations and make generated machine code inspectable.
-
-Read the HolyPython language design in **docs/HOLYPYTHON_LANGUAGE.md**. No HolyPython compiler is implemented yet.
-
-## Project layout
-
-    boot/       BIOS boot sector
-    kernel/     Real Mode kernel, PIT and keyboard IRQ drivers
-    graphics/   Direct VGA driver and built-in bitmap font
-    holy/       HolyPython language and future compiler
-    docs/       Architecture, language and roadmap documents
-    scripts/    Image creation and verification tools
-    .github/    Continuous integration workflow
-
-## Roadmap
-
-- **v0.1:** BIOS boot, Real Mode kernel and VGA shell.
-- **v0.2:** Safer boot, clipped graphics and system information.
-- **v0.3:** PIT timer and interrupt-driven keyboard input.
-- **v0.4:** Direct VGA, keyboard LEDs/extended keys and PIT uptime API.
-- **v0.5:** HolyPython lexer/parser and inspectable 16-bit x86 assembly backend.
-- **v1.0:** HolyPython program loader, graphical tools and expanded device drivers.
+The PIC retains its BIOS legacy mapping. The target keyboard is a legacy PS/2 controller with Set-1-compatible scan codes. This remains a single-kernel Real Mode experiment without protected-mode isolation, paging, filesystem or USB drivers.
 
 ## License
 
-The project is released under **The Unlicense**. See LICENSE.
+The project is released under The Unlicense. See LICENSE.

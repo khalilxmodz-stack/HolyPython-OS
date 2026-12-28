@@ -26,8 +26,12 @@ def main() -> int:
         raise SystemExit(f"Floppy image must be {FLOPPY_SIZE} bytes; got {len(image_data)}")
     if image_data[510:512] != b"\x55\xaa":
         raise SystemExit("Invalid BIOS boot signature")
-    if not any(image_data[512:]):
+    kernel_data = image_data[512:]
+    if not any(kernel_data):
         raise SystemExit("Kernel area is empty")
+    for marker in (b"HOLYPYTHON CODE IS RUNNING\x00", b"PRESS A KEY TO TEST IRQ1\x00"):
+        if marker not in kernel_data:
+            raise SystemExit("Kernel is missing the compiled HolyPython demo data")
 
     if not iso.is_file():
         raise SystemExit("Missing build/HolyPythonOS.iso")
@@ -66,6 +70,7 @@ def main() -> int:
         raise SystemExit("El Torito default entry is not marked bootable")
 
     print("PASS: floppy image size, BIOS signature and non-empty kernel")
+    print("PASS: compiled HolyPython VGA/PIT/keyboard demo linked into the kernel")
     print("PASS: ISO 9660 primary volume descriptor")
     print("PASS: El Torito boot record and boot catalog")
     print(f"PASS: ISO image ({iso.stat().st_size} bytes)")

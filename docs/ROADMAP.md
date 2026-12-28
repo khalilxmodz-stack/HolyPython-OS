@@ -27,19 +27,23 @@
 - [ ] QEMU visual and interactive smoke test
 - [ ] Full keypad mapping and international layouts
 
-## v0.5 — HolyPython language
-- [ ] Freeze assembly-near grammar and source conventions
-- [ ] Define explicit memory/address syntax and data directives
-- [ ] Lexer/tokenizer with source locations
-- [ ] Parser and diagnostics
-- [ ] NASM-compatible assembly-text backend prototype
-- [ ] Test programs for VGA, PIT and keyboard APIs
+## v0.5 — HolyPython compiler prototype
+- [x] First assembly-near grammar and .hp source convention
+- [x] Lexer/tokenizer with line and column diagnostics
+- [x] Parser for procedures, constants, explicit data, labels and instructions
+- [x] NASM-compatible 16-bit source backend
+- [x] NASM flat-binary output path for standalone programs
+- [x] Kernel API aliases for VGA, PIT and keyboard
+- [x] Compile-time linked demo and shell RUN command
+- [x] Compiler unit tests and machine-code opcode checks in CI
+- [ ] QEMU test of the integrated RUN demo
 
 ## v0.6 — Native execution
-- [ ] Flat binary/object layout
+- [ ] Flat binary layout and explicit load addresses
 - [ ] HolyPython program loader
-- [ ] Explicit entry-point and memory map model
+- [ ] Explicit entry-point and memory-map model
 - [ ] Controlled kernel/program handoff
+- [ ] More complete instruction and expression validation
 
 ## v1.0 — Integrated environment
 - [ ] HolyPython editor and syntax highlighting

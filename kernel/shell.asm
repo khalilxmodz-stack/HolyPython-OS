@@ -207,6 +207,13 @@ shell_execute:
     call show_message
     int 0x19
     jmp .reboot
+.run:
+    mov si, run_start_message
+    call show_message
+    call hp_program_entry
+    mov si, run_done_message
+    call show_message
+    ret
 .halt:
     mov si, halted_message
     call show_message
@@ -307,9 +314,10 @@ cmd_time db "TIME", 0
 cmd_clear db "CLS", 0
 cmd_color db "COLOR", 0
 cmd_reboot db "REBOOT", 0
+cmd_run db "RUN", 0
 cmd_halt db "HALT", 0
 help_line_one db "COMMANDS: HELP ABOUT MEM TICKS", 0
-help_line_two db "TIME CLS COLOR REBOOT HALT", 0
+help_line_two db "TIME CLS COLOR RUN REBOOT HALT", 0
 about_line_one db "HOLYPYTHON OS v0.4-dev", 0
 about_line_two db "VGA DIRECT / PIT 100HZ / PS2 IRQ1", 0
 memory_line db "CONVENTIONAL MEMORY:", 0
@@ -319,6 +327,8 @@ time_line db "UPTIME SECONDS:", 0
 cleared_message db "Screen cleared.", 0
 color_message db "Accent color changed.", 0
 reboot_message db "Rebooting...", 0
+run_start_message db "Running HolyPython program...", 0
+run_done_message db "HolyPython program returned.", 0
 halted_message db "CPU halted.", 0
 empty_message db "Type HELP to list commands.", 0
 unknown_message db "Unknown command. Type HELP.", 0

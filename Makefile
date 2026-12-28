@@ -5,18 +5,23 @@ XORRISO ?= xorriso
 BUILD_DIR := build
 BOOT_BIN := $(BUILD_DIR)/boot.bin
 KERNEL_BIN := $(BUILD_DIR)/kernel.bin
+HP_ASM := $(BUILD_DIR)/hp_program.asm
+HP_SMOKE_BIN := $(BUILD_DIR)/compiler-smoke.bin
 FLOPPY_IMG := $(BUILD_DIR)/HolyPythonOS.img
 ISO_IMAGE := $(BUILD_DIR)/HolyPythonOS.iso
 ISO_ROOT := $(BUILD_DIR)/iso
 
-.PHONY: all image iso check clean
+.PHONY: all image iso check clean compiler-test
 
 all: iso
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(KERNEL_BIN): kernel/kernel.asm kernel/timer.asm kernel/keyboard.asm kernel/shell.asm graphics/vga.asm graphics/font5x7.asm | $(BUILD_DIR)
+$(HP_ASM): programs/demo.hp holy/__init__.py holy/lexer.py holy/parser.py holy/compiler.py holy/hpcc.py | $(BUILD_DIR)
+	$(PYTHON) -m holy.hpcc $< -o $@ --require-main
+
+$(KERNEL_BIN): kernel/kernel.asm kernel/timer.asm kernel/keyboard.asm kernel/shell.asm kernel/holy_api.asm graphics/vga.asm graphics/font5x7.asm $(HP_ASM) | $(BUILD_DIR)
 	$(NASM) -f bin -I . -o $@ kernel/kernel.asm
 
 $(BOOT_BIN): boot/boot.asm $(KERNEL_BIN) | $(BUILD_DIR)
@@ -37,7 +42,14 @@ $(ISO_IMAGE): $(FLOPPY_IMG) README.md
 
 iso: $(ISO_IMAGE)
 
-check: $(ISO_IMAGE)
+$(HP_SMOKE_BIN): programs/compiler_smoke.hp holy/__init__.py holy/lexer.py holy/parser.py holy/compiler.py holy/hpcc.py | $(BUILD_DIR)
+	$(PYTHON) -m holy.hpcc $< -o $@ --emit bin --require-main --nasm $(NASM)
+
+compiler-test: $(HP_SMOKE_BIN)
+	$(PYTHON) -m unittest discover -s holy/tests -v
+	$(PYTHON) scripts/verify_compiler.py $(HP_SMOKE_BIN)
+
+check: $(ISO_IMAGE) compiler-test
 	$(PYTHON) scripts/verify_image.py
 
 clean:

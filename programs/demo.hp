@@ -1,0 +1,42 @@
+; HolyPython kernel-linked demonstration.
+; No hidden prologue, stack frame, heap allocation or return instruction.
+
+proc main
+    mov ax, 40
+    mov bx, 82
+    mov cx, 240
+    mov dx, 25
+    mov si, 1
+    call hp_vga_fill_rect
+
+    mov dh, 11
+    mov dl, 8
+    mov bl, 15
+    mov si, demo_message
+    call hp_vga_print_at
+
+    mov cx, 50
+    call hp_pit_sleep_ticks
+
+    mov dh, 14
+    mov dl, 8
+    mov bl, 14
+    mov si, key_prompt
+    call hp_vga_print_at
+    call hp_keyboard_get_char
+    mov [key_result + 5], al
+
+    mov dh, 16
+    mov dl, 8
+    mov bl, 10
+    mov si, key_result
+    call hp_vga_print_at
+    ret
+endproc
+
+demo_message:
+    db "HOLYPYTHON CODE IS RUNNING", 0
+key_prompt:
+    db "PRESS A KEY TO TEST IRQ1", 0
+key_result:
+    db "KEY: ?", 0

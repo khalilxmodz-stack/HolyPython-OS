@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    name: Assemble and verify boot images
+    name: Compile HolyPython and build OS images
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,20 +26,22 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm xorriso
+          sudo apt-get install -y nasm xorriso python3
 
-      - name: Build and verify images
+      - name: Compile language, build and verify images
         run: |
           make clean
           make all
           make check
 
-      - name: Upload bootable images
+      - name: Upload bootable images and compiler outputs
         uses: actions/upload-artifact@v4
         with:
-          name: HolyPython-OS-v0.4
+          name: HolyPython-OS-v0.5-dev
           path: |
             build/HolyPythonOS.iso
             build/HolyPythonOS.img
+            build/hp_program.asm
+            build/compiler-smoke.bin
           if-no-files-found: error
           retention-days: 30

@@ -1,133 +1,103 @@
 # HolyPython — Assembly-Near Systems Language
 
-**Status:** design specification draft. HolyPython is a custom language for HolyPython OS. It is not Python-compatible and is not a renamed assembler.
+**Status:** compiler prototype implemented in v0.5-dev. HolyPython is a custom low-level language for HolyPython OS. It is not Python-compatible and is not a renamed assembler.
 
 ## 1. Language identity
 
-HolyPython is a low-level systems language whose syntax is intentionally close to Intel x86 Assembly. Its source should feel familiar to assembly programmers, while a small grammar adds consistency for constants, data declarations, procedures and modules.
-
-The first target is 16-bit x86 Real Mode. Later targets may include explicitly selected 32-bit or protected-mode environments, without silently changing the memory model.
+HolyPython is designed for 16-bit x86 Real Mode systems programming. Its syntax stays close to Intel assembly while adding a few explicit constructs for constants, data declarations and procedure boundaries. The compiler is currently a host-side Python 3 tool (python3 -m holy.hpcc); it emits inspectable NASM source, and NASM performs final instruction encoding.
 
 ## 2. Non-negotiable memory control
 
-The programmer has full explicit control of memory operations.
-
-- The programmer chooses the address and segment.
-- The programmer chooses byte, word or dword access width.
-- The programmer controls stack allocation and stack pointer updates.
-- The programmer chooses when memory is reserved and released.
+- The programmer chooses addresses, segments and access widths.
+- The programmer controls stack allocation and stack-pointer updates.
 - Raw pointers are never silently relocated.
-- No garbage collector or automatic memory manager.
-- No implicit heap allocation.
-- No hidden stack frames or hidden temporary buffers.
-- No automatic bounds checks on raw memory access.
-- No implicit pointer conversion or automatic ownership insertion.
-- The compiler preserves explicit reads, writes, port I/O and instruction order unless an optimization is explicitly requested and proven semantics-preserving.
+- No garbage collector, implicit heap allocation or automatic memory manager.
+- No hidden stack frames, hidden temporary buffers or automatic bounds checks on raw memory.
+- No implicit pointer conversion or ownership insertion.
+- Source instruction order is preserved. No optimization pass reorders hardware operations.
 
 An invalid address can crash or corrupt the system. This is expected low-level behavior, not a promise of memory safety.
 
-## 3. Proposed syntax
+## 3. First supported syntax
 
-A source file uses the .hp extension.
+Source files use the .hp extension. The first grammar supports one statement per line, optional labels and comments starting with semicolon or hash.
 
-~~~holypython
-section .text
-global _start
+    const VIDEO_SEGMENT = 0xA000
+    data pixel: u8 = 0x0F
 
-_start:
-    mov ax, 0xA000
-    mov es, ax
-    xor di, di
+    proc main
+        mov ax, VIDEO_SEGMENT
+        mov es, ax
+        xor di, di
+        mov cx, 64000
+        mov al, 0x04
+        rep stosb
+        ret
+    endproc
 
-    mov cx, 64000
-    mov al, 0x04
-    rep stosb
+proc and endproc only delimit a procedure. They do not insert a prologue, epilogue, RET, stack frame, register save or hidden allocation. The programmer writes RET and all stack instructions explicitly.
 
-halt:
-    cli
-    hlt
-    jmp halt
-~~~
+Supported language constructs:
 
-The instruction forms are assembly-like. HolyPython adds a small set of language constructs, but does not rewrite source into a Python-like execution model.
+- const NAME = expression — emits an assembler-time constant (equ).
+- data NAME: u8|u16|u32 = expression — explicitly emits db, dw or dd storage.
+- proc NAME / endproc — procedure labels, with no automatic calling convention.
+- extern SYMBOL — accepted only for documented kernel API names resolved in the kernel assembly unit.
+- global SYMBOL — metadata only; flat binary output has no object-file export table.
+- Labels such as loop_start: and local NASM labels such as .again:.
 
-## 4. Small language-level additions
+NASM-compatible directives accepted directly include bits, org, section, db, dw, dd, resb, resw, equ and align. The instruction vocabulary is an 8086-oriented subset including MOV, LEA, PUSH/POP, arithmetic and logic, shifts, branches, CALL/RET, IN/OUT, INT/IRET, string operations and interrupt-control instructions. NASM validates operand forms and selects the final encoding.
 
-The initial grammar may support:
+Numeric literals support decimal, 0x hexadecimal, 0b binary, and quoted character/string forms. Parser errors report source line and column.
 
-- const NAME = value; for compile-time constants.
-- data NAME: u16 = value; for explicitly placed or section-relative data.
-- proc name and endproc as readable procedure delimiters.
-- extern symbol and global symbol.
-- include "file.hp" for source inclusion.
-- Numeric literals in decimal, hexadecimal (0x), binary (0b) and character form.
+## 4. Explicit memory operands
 
-All additions must have deterministic output and documented storage behavior. No variable declaration may imply heap allocation.
+Memory operands retain their exact specified form:
 
-## 5. Memory operands
+    mov al, byte [0x0200]
+    mov word [0x0300], 0x1234
+    mov ax, word [ds:si]
+    mov byte [es:di], 0x0F
 
-Memory operands retain explicit widths and addresses:
+The compiler does not insert bounds checks or pointer arithmetic. The programmer is responsible for valid addresses and operand sizes.
 
-~~~holypython
-mov al, byte [0x0200]
-mov word [0x0300], 0x1234
-mov ax, word [ds:si]
-mov byte [es:di], 0x0F
-~~~
+## 5. Compiler pipeline
 
-Byte, word and dword select operand width. Segment overrides remain explicit. Direct addresses and offsets retain the exact values specified by the programmer.
+1. Lexer (holy/lexer.py): tokens and source locations for identifiers, registers, literals, strings, punctuation and comments.
+2. Parser (holy/parser.py): validates procedure structure, labels, constants, explicit data declarations, instruction vocabulary and balanced memory operands.
+3. Compiler/backend (holy/compiler.py): emits NASM-compatible 16-bit source with no hidden runtime code.
+4. Assembler: NASM converts the source into real 16-bit x86 machine-code bytes. A standalone flat binary is available with --emit bin.
+5. Kernel integration: programs/demo.hp is compiled during make; generated assembly is included in the same kernel binary and called by the shell RUN command.
 
-Named aliases for addresses must resolve to the exact chosen address and must not allocate storage implicitly.
+The compiler is not yet self-hosted, and v0.5 does not provide a general linker or a filesystem-backed runtime loader. The demonstration program is compiled into the kernel at build time, not loaded dynamically from disk.
 
-## 6. Registers and instruction set
+## 6. Kernel APIs
 
-The initial target exposes 16-bit x86 registers AX, BX, CX, DX, SI, DI, BP, SP, CS, DS, ES and SS, plus explicit flags and interrupt control.
+The first target exposes explicit, register-based aliases:
 
-Mnemonics should stay close to Intel syntax: MOV, LEA, PUSH, POP, ADD, SUB, CMP, TEST, AND, OR, XOR, SHL, SHR, IN, OUT, INT, IRET, CALL, RET, JMP, conditional jumps, LOOP, REP, LODSB and STOSB.
+- VGA: hp_vga_set_mode, hp_vga_set_palette, hp_vga_fill_rect, hp_vga_put_pixel, hp_vga_print_at.
+- PIT: hp_pit_get_ticks, hp_pit_get_seconds, hp_pit_sleep_ticks.
+- PS/2 keyboard: hp_keyboard_get_key, hp_keyboard_get_char, hp_keyboard_set_leds.
 
-The selected CPU target determines legal instructions. The compiler must not silently emit newer CPU instructions for an older target.
+They are direct aliases to the existing kernel functions. No arguments are automatically pushed or converted. See docs/HOLYPYTHON_ABI.md for exact registers and return values.
 
-## 7. Sections and data
+## 7. Build and use
 
-| Directive | Meaning |
-| --- | --- |
-| section .text | Code bytes |
-| section .data | Initialized data |
-| section .bss | Reserved storage with explicit size |
-| db | Emit bytes |
-| dw | Emit 16-bit words |
-| dd | Emit 32-bit values |
-| resb / resw | Reserve exact byte/word counts |
-| equ | Define a constant without storage |
-| org | Set output origin |
-| global / extern | Export/import symbols |
+    python3 -m holy.hpcc programs/demo.hp -o build/demo.asm --require-main
+    python3 -m holy.hpcc programs/compiler_smoke.hp -o build/smoke.bin --emit bin --require-main
+    make clean
+    make all
+    make check
 
-The exact directive syntax will be frozen before parser implementation.
+Inside HolyPython OS, type RUN to execute the compiled demonstration. It draws through VGA, sleeps using PIT ticks, then waits for one keyboard character and displays it.
 
-## 8. Procedures and stack
+## 8. Current limitations
 
-Calls, returns, pushes and pops remain visible. HolyPython does not create a stack frame automatically. Near/far procedure kind and register-preservation rules must be declared explicitly.
+- The host compiler is implemented in Python 3; it is not self-hosting yet.
+- NASM performs final x86 instruction encoding and reports operand/encoding errors.
+- The parser supports a small assembly-near subset, not all NASM macros or all x86 mnemonics.
+- No general object linker, module loader or runtime filesystem loader yet.
+- No automatic C ABI, stack frame, register convention or memory safety layer.
+- Runtime boot and keyboard interaction still require a QEMU or physical-hardware test; CI currently validates builds and binary structure.
 
-A future ABI document will define parameter locations and return registers. A procedure that uses the stack must do so visibly or opt into a documented calling convention.
-
-## 9. Compiler plan
-
-1. Lexer: instructions, registers, identifiers, labels, literals, memory operands and directives.
-2. Parser: compact syntax tree preserving operand width, segment override and source order.
-3. Semantic validation: symbol resolution and target instruction checks.
-4. Backend: first emit inspectable NASM-compatible assembly.
-5. Assembler/link stage: produce flat binaries and later link programs into the OS.
-
-The first compiler milestone should compile small direct-VGA, PIT and keyboard examples.
-
-## 10. Explicit non-goals
-
-- Python compatibility or Python bytecode.
-- Garbage collection or reference counting.
-- Automatic memory allocation.
-- Automatic bounds checks for raw memory.
-- Implicit stack frames.
-- Hidden runtime services.
-- Mandatory high-level control-flow abstractions.
-
-HolyPython aims to make the machine visible to the programmer. Its compiler should behave like a transparent code-generation tool, not a hidden runtime.
+HolyPython aims to make the machine visible to the programmer. The compiler is a transparent code-generation tool, not a hidden runtime.
