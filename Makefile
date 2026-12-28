@@ -23,7 +23,7 @@ $(HPX_FILE): programs/demo.hp holy/__init__.py holy/lexer.py holy/parser.py holy
 	$(PYTHON) -m holy.hpcc $< -o $@ --emit hpx --require-main --nasm $(NASM)
 
 $(KERNEL_BIN): kernel/kernel.asm kernel/timer.asm kernel/keyboard.asm kernel/shell.asm kernel/loader.asm kernel/syscall.asm graphics/vga.asm graphics/font5x7.asm | $(BUILD_DIR)
-	$(NASM) -f bin -I . -o $@ kernel/kernel.asm
+	$(NASM) -f bin -l $(BUILD_DIR)/kernel.lst -I . -o $@ kernel/kernel.asm
 
 $(BOOT_BIN): boot/boot.asm $(KERNEL_BIN) | $(BUILD_DIR)
 	@sectors=$$($(PYTHON) -c 'import os; print((os.path.getsize("$(KERNEL_BIN)") + 511) // 512)'); \

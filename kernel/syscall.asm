@@ -23,6 +23,21 @@ hp_syscall_init:
     mov [es:0x0200], ax
     mov ax, cs
     mov [es:0x0202], ax
+
+    ; Diagnostic: dump INT 80h IVT offset/segment bytes to QEMU debug port E9h.
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov ax, [es:0x0200]
+    out dx, al
+    mov al, ah
+    out dx, al
+    mov ax, [es:0x0202]
+    out dx, al
+    mov al, ah
+    out dx, al
+    pop dx
+    pop ax
     push ax
     push dx
     mov dx, 0x00E9
