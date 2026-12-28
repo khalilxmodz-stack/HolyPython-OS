@@ -23,6 +23,13 @@ hp_syscall_init:
     mov [es:0x0200], ax
     mov ax, cs
     mov [es:0x0202], ax
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'T'
+    out dx, al
+    pop dx
+    pop ax
     pop es
     pop ax
     ret
@@ -30,6 +37,13 @@ hp_syscall_init:
 hp_syscall_handler:
     push bp
     mov bp, sp
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'I'
+    out dx, al
+    pop dx
+    pop ax
 
     cmp di, HP_SYS_VGA_SET_MODE
     je .vga_set_mode
@@ -66,7 +80,21 @@ hp_syscall_handler:
     call set_palette
     jmp .return
 .vga_fill_rect:
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'F'
+    out dx, al
+    pop dx
+    pop ax
     call fill_rect
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'G'
+    out dx, al
+    pop dx
+    pop ax
     jmp .return
 .vga_put_pixel:
     call put_pixel
@@ -92,5 +120,12 @@ hp_syscall_handler:
 .keyboard_set_leds:
     call keyboard_set_leds
 .return:
+    push ax
+    push dx
+    mov dx, 0x00E9
+    mov al, 'R'
+    out dx, al
+    pop dx
+    pop ax
     pop bp
     iret
